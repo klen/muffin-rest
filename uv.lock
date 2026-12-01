@@ -764,16 +764,16 @@ wheels = [
 
 [[package]]
 name = "muffin"
-version = "3.2.1"
+version = "3.5.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "asgi-tools" },
     { name = "modconfig" },
     { name = "orjson" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f0/7f/94602cdda30b90f149b49b755c818c0d185a365f0bffa9d4b4cc75e377cd/muffin-3.2.1.tar.gz", hash = "sha256:8c3caf054a40de9bffb06e4f7102c7adf9898626d925be477861c08291f8f2bc", size = 13764, upload-time = "2026-10-30T08:23:38.097Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0f/50/4cf2cb40ff08438766bf69db486cb17d8e0f3b9753e8bf7a41114bb6dea3/muffin-3.5.2.tar.gz", hash = "sha256:e3251e5c16616d4c74e881f186900edb780c38f7b955f87a1c2f286e3a46be78", size = 14459, upload-time = "2026-11-23T13:55:34.222Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/62/58/67651bd96203afbc20a0cc13545cfb77d6084cfbb98c5a34edf3c42b1b85/muffin-3.2.1-py3-none-any.whl", hash = "sha256:5cb9129a0d3c6fcb5745a8406bb7705a1ab6e4876673a503bc9b3f5353f6f972", size = 16967, upload-time = "2026-10-30T08:23:37.011Z" },
+    { url = "https://files.pythonhosted.org/packages/17/ce/1f5c8bbb816cba26c3b234e81296573968f145541736309eab038081d848/muffin-3.5.2-py3-none-any.whl", hash = "sha256:cc22f093df339778ed702535822f233ef391ed785b823b75cca5b8d2cab5ebda", size = 17732, upload-time = "2026-11-23T13:55:32.977Z" },
 ]
 
 [[package]]
