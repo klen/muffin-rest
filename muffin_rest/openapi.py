@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, Callable, cast
 from apispec import utils
 from apispec.core import APISpec
 from apispec.ext.marshmallow import MarshmallowPlugin
+from apispec.ext.marshmallow.common import make_schema_key, resolve_schema_instance
 from asgi_tools.response import CAST_RESPONSE
 from http_router.routes import DynamicRoute, Route
 from muffin import Response
@@ -177,6 +178,20 @@ def merge_dicts(source: dict, merge: dict) -> dict:
     )
 
 
+def registered_schema_name(spec: APISpec, schema: Any) -> str | None:
+    """Get the component name if the schema is already referenced by the spec."""
+    if schema is None:
+        return None
+
+    key = make_schema_key(resolve_schema_instance(schema))
+    for plugin in spec.plugins:
+        converter = getattr(plugin, "converter", None)
+        if converter is not None and (name := converter.refs.get(key)):
+            return name
+
+    return None
+
+
 def route_to_methods(route: Route, schema: dict | None = None) -> list[str]:
     """Get sorted methods from the route."""
     methods = [m for m in HTTP_METHODS if m in (route.methods or [])]
@@ -230,14 +245,14 @@ class OpenAPIMixin:
 
         operations: dict = {}
         summary, _, schema = parse_docs(cls)
+        schema_name = registered_schema_name(spec, meta.Schema) or f"{meta.name.title()}Schema"
         if cls not in tags:
             tags[cls] = meta.name
             spec.tag({"name": meta.name, "description": summary})
-            schema_name = f"{meta.name.title()}Schema"
             if schema_name not in spec.components.schemas:
                 spec.components.schema(schema_name, schema=meta.Schema)
 
-        schema_ref = {"$ref": f"#/components/schemas/{meta.name.title()}Schema"}
+        schema_ref = {"$ref": f"#/components/schemas/{schema_name}"}
         for method in route_to_methods(route):
             operations[method] = {"tags": [tags[cls]]}
             is_resource_route = isinstance(route, DynamicRoute) and route.params.get("id")

@@ -1,3 +1,5 @@
+import warnings
+
 import marshmallow as ma
 import pytest
 from asgi_tools.request import Request
@@ -132,6 +134,48 @@ def test_schema_components_are_unique():
     cat = spec["paths"]["/cat"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
     assert pet["items"] == {"$ref": "#/components/schemas/PetSchema"}
     assert cat["items"] == {"$ref": "#/components/schemas/CatSchema"}
+
+
+def test_nested_schema_is_not_registered_twice():
+    from muffin_rest import RESTHandler
+    from muffin_rest.openapi import render_openapi
+
+    api = _handler_api()
+
+    class PetSchema(ma.Schema):
+        name = ma.fields.String()
+
+    class CatSchema(ma.Schema):
+        pet = ma.fields.Nested(PetSchema)
+
+    @api.route("/cats", "/cats/{id}")
+    class Cats(RESTHandler):
+        class Meta:
+            name = "cat"
+            Schema = CatSchema
+
+        async def prepare_collection(self, request):
+            return []
+
+    @api.route("/pets", "/pets/{id}")
+    class Pets(RESTHandler):
+        class Meta:
+            name = "pet"
+            Schema = PetSchema
+
+        async def prepare_collection(self, request):
+            return []
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        spec = render_openapi(api)
+
+    schemas = spec["components"]["schemas"]
+    assert "Pet" in schemas
+    assert "PetSchema" not in schemas
+    assert schemas["CatSchema"]["properties"]["pet"] == {"$ref": "#/components/schemas/Pet"}
+    pet = spec["paths"]["/pets"]["get"]["responses"]["200"]["content"]["application/json"]
+    assert pet["schema"]["items"] == {"$ref": "#/components/schemas/Pet"}
 
 
 def test_responses_and_request_bodies():
