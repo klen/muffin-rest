@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses as dc
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, overload
 
@@ -24,7 +23,6 @@ REDOC_TEMPLATE = Path(__file__).parent.joinpath("redoc.html").read_text()
 SWAGGER_TEMPLATE = Path(__file__).parent.joinpath("swagger.html").read_text()
 
 
-@dc.dataclass
 class API:
     """Initialize an API."""
 
