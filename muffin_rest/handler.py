@@ -131,7 +131,7 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
 
         if headers:
             response = parse_response(response)
-            response.headers.update(headers)
+            response.headers.update(cast("Any", headers))
 
         return response
 
@@ -256,9 +256,13 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
         """Load data from request and create/update a resource."""
         schema = self.get_schema(request, resource=resource, **schema_options)
         data = cast("Mapping | list", await self.load_data(request))
+        params: dict[str, Any] = {}
+        if resource is not None:
+            params["partial"] = True
+            params["instance"] = resource
         return cast(
             "TVResource | list[TVResource]",
-            await load_data(data, schema, partial=resource is not None),
+            await load_data(data, schema, **params),
         )
 
     @overload
@@ -301,10 +305,11 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
         """
         data = await self.load(request, resource)
         many = isinstance(data, list)
+        update = resource is not None
         if many:
-            data = await self.save_many(request, data, update=resource is not None)
+            data = await self.save_many(request, data, update=update)
         else:
-            data = await self.save(request, cast("TVResource", data), update=resource is not None)
+            data = await self.save(request, cast("TVResource", data), update=update)
 
         res = await self.dump(request, data, many=many)
         return ResponseJSON(cast("Any", res))

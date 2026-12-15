@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Generic
+from typing import TYPE_CHECKING, Any, Generic, cast
 
 from marshmallow_peewee import ModelSchema
 from marshmallow_peewee.types import TVModel
@@ -45,7 +45,7 @@ class PWRESTOptions(RESTOptions, Generic[TVModel]):
         """Prepare meta options."""
         meta = self.model._meta  # type: ignore[]
         self.name = self.name or meta.table_name.lower()
-        self.model_pk = getattr(self, "model_pk", None) or meta.primary_key
+        self.model_pk = cast("pw.Field", getattr(self, "model_pk", None) or meta.primary_key)
         manager = getattr(self, "manager", getattr(self.model, "_manager", None))
         if manager is None:
             raise RuntimeError("Peewee-AIO ORM Manager is not available")

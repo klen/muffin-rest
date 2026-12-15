@@ -74,7 +74,7 @@ class PWRESTHandler(PeeweeOpenAPIMixin, RESTBase[TVResource, TVCollection]):
         if resource is None:
             raise APIError.NOT_FOUND("Resource not found")
 
-        return resource
+        return cast("TVResource", resource)
 
     async def paginate(
         self, request: Request, *, limit: int = 0, offset: int = 0
@@ -99,7 +99,7 @@ class PWRESTHandler(PeeweeOpenAPIMixin, RESTBase[TVResource, TVCollection]):
             return await self.dump(request, resource)
 
         resources = await self.meta.manager.fetchall(self.collection)
-        return await self.dump(request, resources, many=True)
+        return await self.dump(request, cast("list[TVResource]", resources), many=True)
 
     async def save(
         self, request: Request, resource: TVResource, *, update: bool = False
@@ -142,9 +142,3 @@ class PWRESTHandler(PeeweeOpenAPIMixin, RESTBase[TVResource, TVCollection]):
 
     async def delete(self, request: Request, resource: TVResource | None = None) -> Any:
         return await self.remove(request, resource)
-
-    def get_schema(
-        self, request: Request, *, resource: TVResource | None = None, **schema_options: Any
-    ) -> ma.Schema:
-        """Initialize marshmallow schema for serialization/deserialization."""
-        return super().get_schema(request, instance=resource, **schema_options)

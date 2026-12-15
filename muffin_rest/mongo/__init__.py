@@ -17,7 +17,6 @@ from muffin_rest.mongo.utils import MongoChain
 from .types import TVCollection, TVResource
 
 if TYPE_CHECKING:
-    import marshmallow as ma
     from motor import motor_asyncio as motor
     from muffin import Request
 
@@ -98,12 +97,6 @@ class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):
             )
         except InvalidId as exc:
             raise APIError.NOT_FOUND() from exc
-
-    def get_schema(
-        self, request: Request, resource: TVResource | None = None, **schema_options: Any
-    ) -> ma.Schema:
-        """Initialize marshmallow schema for serialization/deserialization."""
-        return super().get_schema(request, instance=resource, **schema_options)
 
     async def save(
         self, request: Request, resource: TVResource, *, update: bool = False

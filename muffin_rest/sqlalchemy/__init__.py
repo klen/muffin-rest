@@ -154,12 +154,6 @@ class SARESTHandler(RESTHandler[TVResource, TVCollection]):
             raise APIError.NOT_FOUND("Resource not found")
         return cast("TVResource", dict(resource))
 
-    def get_schema(
-        self, request: Request, *, resource: TVResource | None = None, **schema_options: Any
-    ) -> ma.Schema:
-        """Initialize marshmallow schema for serialization/deserialization."""
-        return super().get_schema(request, instance=resource, **schema_options)
-
     async def save(
         self, request: Request, resource: TVResource, *, update: bool = False
     ) -> TVResource:
