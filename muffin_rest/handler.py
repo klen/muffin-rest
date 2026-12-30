@@ -62,6 +62,7 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
     meta_class: type[RESTOptions] = RESTOptions
     _api: API | None = None
 
+    _pagination_headers: dict[str, str] | None = None
     filters: dict[str, Any] | None = None
     sorting: dict[str, Any] | None = None
 
@@ -121,15 +122,16 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
             self.collection, self.sorting = await self.sort(request, self.collection)
 
         # Paginate the collection
-        headers = None
         if meta.pagination is not None:
-            self.collection, headers = await meta.pagination.apply(self, request, self.collection)
+            self.collection, self._pagination_headers = await meta.pagination.apply(
+                self, request, self.collection
+            )
 
         response = await method(request)
 
-        if headers:
+        if self._pagination_headers:
             response = parse_response(response)
-            response.headers.update(cast("Any", headers))
+            response.headers.update(self._pagination_headers)
 
         return response
 
@@ -188,8 +190,8 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
         *,
         descending: bool,
         limit: int,
-    ) -> list:
-        """Fetch ordered rows strictly beyond the supplied position."""
+    ) -> Any:
+        """Build an ordered query for rows strictly beyond the supplied position."""
         raise NotImplementedError
 
     async def count(self, collection: TVCollection) -> int:
@@ -277,7 +279,12 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
         *,
         many: bool = False,
     ) -> TSchemaRes | list[TSchemaRes]:
-        """Serialize the given response."""
+        """Process a paginated collection before serializing its requested fields."""
+        if many and self._pagination_headers is not None:
+            process = getattr(self.meta.pagination, "process", None)
+            if process is not None:
+                data = process(self, data, self._pagination_headers)
+
         schema = self.get_schema(request)
         return cast("TSchemaRes | list[TSchemaRes]", schema.dump(data, many=many))
 

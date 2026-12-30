@@ -132,9 +132,15 @@ async def slice(self, collection, *, limit, offset) -> collection
 
 After filtering and sorting, the handler calls
 `Meta.pagination.apply(self, request, collection)` if configured.
-The strategy returns the page and response headers. The built-in
+The strategy returns a query or cursor and response headers. The built-in
 `LimitOffsetPagination` calls `count` only when totals are enabled,
-then calls `slice` to fetch the page.
+then calls `slice` to constrain the query. `CursorPagination` requests one
+extra row. Both strategies leave execution of the page query to `get`.
+
+For paginated list requests, `dump(..., many=True)` calls the optional
+`pagination.process(handler, data, headers)` hook before field selection.
+Cursor pagination trims the extra row and sets `X-Next-Cursor` using the
+last visible record. Detail requests and bulk writes bypass this hook.
 
 ### Serialization
 

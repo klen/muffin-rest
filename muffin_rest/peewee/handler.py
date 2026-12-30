@@ -89,10 +89,10 @@ class PWRESTHandler(PeeweeOpenAPIMixin, RESTBase[TVResource, TVCollection]):
         *,
         descending: bool,
         limit: int,
-    ) -> list:
+    ) -> TVCollection:
         columns = [self.meta.model._meta.fields[key] for key in keys]
         query = seek_query(collection, columns, position, descending=descending)
-        return list(await self.meta.manager.fetchall(query.limit(limit)))
+        return query.limit(limit)
 
     async def count(self, collection: TVCollection) -> int:
         cqs = collection.order_by()
@@ -109,11 +109,7 @@ class PWRESTHandler(PeeweeOpenAPIMixin, RESTBase[TVResource, TVCollection]):
         if resource is not None:
             return await self.dump(request, resource)
 
-        resources = (
-            self.collection
-            if isinstance(self.collection, list)
-            else await self.meta.manager.fetchall(self.collection)
-        )
+        resources = await self.meta.manager.fetchall(self.collection)
         return await self.dump(request, cast("list[TVResource]", resources), many=True)
 
     async def save(

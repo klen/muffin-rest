@@ -69,7 +69,7 @@ class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):
         *,
         descending: bool,
         limit: int,
-    ) -> list:
+    ) -> Any:
         sorting = [(key, -1 if descending else 1) for key in keys]
         boundary = None
         if position is not None:
@@ -87,11 +87,11 @@ class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):
             if boundary:
                 pipeline.append({"$match": boundary})
             pipeline.extend([{"$sort": dict(sorting)}, {"$limit": limit}])
-            return await collection.aggregate(pipeline).to_list(None)
+            return collection.aggregate(pipeline)
         if boundary:
             collection.find(boundary)
         collection.sort(sorting)
-        return await collection.limit(limit).to_list(None)
+        return collection.limit(limit)
 
     async def count(self, collection: MongoChain) -> int:
         if self.meta.aggregate:
@@ -111,11 +111,7 @@ class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):
         if resource is not None:
             return await self.dump(request, resource)
 
-        docs = (
-            self.collection
-            if isinstance(self.collection, list)
-            else await self.collection.to_list(None)
-        )
+        docs = await self.collection.to_list(None)
         return await self.dump(request, docs, many=True)
 
     async def prepare_resource(self, request: Request) -> TVResource | None:

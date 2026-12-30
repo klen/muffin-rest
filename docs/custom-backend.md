@@ -202,10 +202,14 @@ The built-in strategy passes the filtered and sorted collection to
 
 For `CursorPagination`, expose a `cursor_key` property with the unique field
 name and implement `async cursor_page(collection, keys, position, *, descending, limit)`.
-Return a list of up to `limit` records in key order. The strategy includes the
-lookahead row in this limit. A position of `None` starts the traversal.
-Otherwise select tuples strictly after the supplied values in the requested
-direction. The collection passed to `get` is then a list of page records.
+Return an ordered query or cursor. The supplied limit includes one lookahead
+row. A position of `None` starts the traversal. Otherwise select tuples
+strictly after the supplied values in the requested direction.
+
+Execute the query in `get` and pass the full result to
+`await self.dump(request, rows, many=True)`. The pagination strategy processes
+the rows before serialization. Overriding `dump` without calling `super()`
+bypasses this step and can expose the extra row.
 
 ## Saving
 

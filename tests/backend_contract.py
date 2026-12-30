@@ -109,3 +109,22 @@ class BackendContract:
         res = await apiclient.get(self.path)
         assert await res.json() == []
         assert "x-next-cursor" not in res.headers
+
+    async def test_cursor_keeps_query_until_get(self, apiclient, request, monkeypatch):
+        endpoint = request.getfixturevalue(self.endpoint_fixture)
+        endpoint.meta.pagination = CursorPagination(limit=5)
+        original = endpoint.get
+
+        async def get(handler, request, *, resource=None):
+            assert not isinstance(handler.collection, list)
+            return await original(handler, request, resource=resource)
+
+        monkeypatch.setattr(endpoint, "get", get)
+        batch = await apiclient.post(self.path, json=[{"name": "a"}, {"name": "b"}])
+        assert len(await batch.json()) == 2
+        assert "x-next-cursor" not in batch.headers
+        first = await apiclient.get(self.path, limit=1, query={"schema_only": "name"})
+        assert await first.json() == [{"name": "a"}]
+        last = await apiclient.get(self.path, query={"cursor": first.headers["x-next-cursor"]})
+        assert [row["name"] for row in await last.json()] == ["b"]
+        assert "x-next-cursor" not in last.headers

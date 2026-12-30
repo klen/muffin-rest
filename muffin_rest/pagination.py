@@ -6,6 +6,7 @@ import base64
 import json
 import operator
 from dataclasses import dataclass
+from itertools import islice
 from typing import TYPE_CHECKING, Any, Protocol
 
 import marshmallow as ma
@@ -13,6 +14,8 @@ import marshmallow as ma
 from .errors import APIError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from muffin import Request
 
     from .handler import RESTBase
@@ -150,26 +153,38 @@ class CursorPagination:
         if "sort" in query or "offset" in query:
             raise APIError.BAD_REQUEST("Cursor pagination does not accept sort or offset")
         limit = _page_size(request, self.limit, 1, self.max_limit or self.limit)
-        pk = handler.cursor_key
-        order = self.ordering or pk
-        name = order.removeprefix("-")
-        keys = (pk,) if name == pk else (name, pk)
-        fields = handler.meta.Schema().dump_fields
-        if not all(key in fields for key in keys):
-            raise ValueError(f"Cursor fields must be available in the schema: {keys}")
+        keys = self.keys(handler)
+        order = self.ordering or handler.cursor_key
         token = query.get("cursor")
-        position = self.decode(token, keys, fields) if token is not None else None
-        rows = await handler.cursor_page(
+        position = None
+        if token is not None:
+            position = self.decode(token, keys, handler.meta.Schema().dump_fields)
+        page = await handler.cursor_page(
             collection, keys, position, descending=order.startswith("-"), limit=limit + 1
         )
-        headers = {"x-limit": str(limit)}
+        return page, {"x-limit": str(limit)}
+
+    def keys(self, handler: RESTBase) -> tuple[str, ...]:
+        pk = handler.cursor_key
+        name = (self.ordering or pk).removeprefix("-")
+        return (pk,) if name == pk else (name, pk)
+
+    def process(self, handler: RESTBase, data: Iterable, headers: dict[str, str]) -> list:
+        """Trim the lookahead row and encode the last visible row before field selection."""
+        limit = int(headers["x-limit"])
+        rows = list(islice(data, limit + 1))
         if len(rows) > limit:
-            values = [fields[key].serialize(key, rows[limit - 1]) for key in keys]
+            rows.pop()
+            keys = self.keys(handler)
+            fields = handler.meta.Schema().dump_fields
+            if not all(key in fields for key in keys):
+                raise ValueError(f"Cursor fields must be available in the schema: {keys}")
+            values = [fields[key].serialize(key, rows[-1]) for key in keys]
             if any(value is None for value in values):
                 raise ValueError("Cursor fields must be non-null")
             raw = json.dumps([self.ordering, *values], allow_nan=False).encode()
             headers["x-next-cursor"] = base64.urlsafe_b64encode(raw).decode().rstrip("=")
-        return rows[:limit], headers
+        return rows
 
 
 def seek_query(query: Any, columns: list, position: tuple | None, *, descending: bool) -> Any:

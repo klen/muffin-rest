@@ -132,10 +132,10 @@ class SARESTHandler(RESTHandler[TVResource, TVCollection]):
         *,
         descending: bool,
         limit: int,
-    ) -> list:
+    ) -> sa.sql.Select:
         columns = [self.meta.table.c[key] for key in keys]
         query = seek_query(collection.order_by(None), columns, position, descending=descending)
-        return list(await self.meta.database.fetch_all(query.limit(limit)))
+        return query.limit(limit)
 
     async def count(self, collection: sa.sql.Select) -> int:
         sqs = collection.order_by(None).subquery()
@@ -149,11 +149,7 @@ class SARESTHandler(RESTHandler[TVResource, TVCollection]):
         if resource is not None:
             return await self.dump(request, resource)
 
-        rows = (
-            self.collection
-            if isinstance(self.collection, list)
-            else await self.meta.database.fetch_all(self.collection)
-        )
+        rows = await self.meta.database.fetch_all(self.collection)
         return await self.dump(request, rows, many=True)
 
     async def prepare_resource(self, request: Request) -> TVResource | None:
