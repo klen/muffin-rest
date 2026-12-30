@@ -293,6 +293,9 @@ async def test_pagination_clamps(api, apiclient):
     assert res.status_code == 200
     assert await res.json() == [0]
 
+    res = await apiclient.get("/api/source", limit=-5)
+    assert res.status_code == 400
+
     # negative offset clamps to 0
     res = await apiclient.get("/api/source", offset=-5)
     assert res.status_code == 200
@@ -482,3 +485,23 @@ async def test_rate_limit(api, client, aiolib):
 
     res = await client.get("/api/simple")
     assert res.status_code == 429
+
+
+@pytest.mark.parametrize("value", [{}, 0, False])
+async def test_falsy_detail(apiclient, source_endpoint, source, value):
+    source[0] = value
+    res = await apiclient.get("/api/source/0")
+    assert await res.json() == value
+
+
+async def test_filter_failure(source_endpoint, monkeypatch):
+    from types import SimpleNamespace
+
+    async def broken(*args, **kwargs):
+        raise TypeError("broken filter")
+
+    filters = source_endpoint.meta.filters
+    monkeypatch.setattr(filters.mutations["val"], "filter", broken)
+    request = SimpleNamespace(url=SimpleNamespace(query={"where": '{"val":1}'}))
+    with pytest.raises(TypeError, match="broken filter"):
+        await filters.apply(request, [])

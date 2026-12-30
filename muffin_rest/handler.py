@@ -192,11 +192,13 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
         query = request.url.query
         limit = query.get(LIMIT_PARAM) or meta.limit
         try:
-            limit = min(max(abs(int(limit)), meta.limit_min), meta.limit_max)
+            limit = int(limit)
             offset = max(0, int(query.get(OFFSET_PARAM, 0)))
         except ValueError as exc:
             raise APIError.BAD_REQUEST("Pagination params are invalid") from exc
-        return limit, offset
+        if limit < 0:
+            raise APIError.BAD_REQUEST("Pagination params are invalid")
+        return min(max(limit, meta.limit_min), meta.limit_max), offset
 
     @abc.abstractmethod
     async def paginate(
@@ -293,7 +295,7 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
         """
         res = await (
             self.dump(request, resource)
-            if resource
+            if resource is not None
             else self.dump(request, data=self.collection, many=True)
         )
         return ResponseJSON(cast("Any", res))
