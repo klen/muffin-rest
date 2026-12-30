@@ -11,6 +11,7 @@ from marshmallow_sqlalchemy import SQLAlchemyAutoSchema as BaseSQLAlchemyAutoSch
 
 from muffin_rest.errors import APIError
 from muffin_rest.handler import RESTHandler, RESTOptions
+from muffin_rest.pagination import CursorPagination, seek_query
 from muffin_rest.sqlalchemy.filters import SAFilters
 from muffin_rest.sqlalchemy.sorting import SASorting
 
@@ -91,6 +92,8 @@ class SARESTOptions(RESTOptions):
         self.table_pk = getattr(self, "table_pk", None) or self.table.c.id  # pyrefly: ignore[read-only]
 
         super().setup(cls)
+        if isinstance(self.pagination, CursorPagination):
+            self.pagination.validate(self.table_pk.key, self.Schema, self.table.c.keys())
 
     def setup_schema_meta(self, _: type[RESTBase]) -> type[Any]:
         """Prepare a schema."""
@@ -119,20 +122,29 @@ class SARESTHandler(RESTHandler[TVResource, TVCollection]):
         """Initialize Peeewee QuerySet for a binded to the resource model."""
         return self.meta.table.select()
 
-    async def paginate(
+    @property
+    def cursor_key(self) -> str:
+        return self.meta.table_pk.key
+
+    async def cursor_page(
         self,
-        request: Request,
+        collection: sa.sql.Select,
+        keys: tuple[str, ...],
+        position: tuple | None,
         *,
-        limit: int = 0,
-        offset: int = 0,
-    ) -> tuple[sa.sql.Select, int | None]:
-        """Paginate the collection."""
-        sqs = self.collection.order_by(None).subquery()
-        qs = sa.select(sa.func.count()).select_from(sqs)
-        total = None
-        if self.meta.limit_total:
-            total = await self.meta.database.fetch_val(qs)
-        return self.collection.offset(offset).limit(limit), total
+        descending: bool,
+        limit: int,
+    ) -> sa.sql.Select:
+        columns = [self.meta.table.c[key] for key in keys]
+        query = seek_query(collection.order_by(None), columns, position, descending=descending)
+        return query.limit(limit)
+
+    async def count(self, collection: sa.sql.Select) -> int:
+        sqs = collection.order_by(None).subquery()
+        return await self.meta.database.fetch_val(sa.select(sa.func.count()).select_from(sqs))
+
+    async def slice(self, collection: sa.sql.Select, *, limit: int, offset: int) -> sa.sql.Select:
+        return collection.offset(offset).limit(limit)
 
     async def get(self, request: Request, *, resource: TVResource | None = None) -> Any:
         """Get resource or collection of resources."""

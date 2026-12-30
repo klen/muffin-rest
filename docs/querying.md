@@ -206,25 +206,34 @@ Use `PWSort` or `MongoSort` for the other backends.
 
 ## Pagination
 
-Pagination is active only when `Meta.limit` is greater than zero:
+For a fixed default and maximum page size without a count query, use
+`pagination = 10` in `Meta`. This expands to
+`LimitOffsetPagination(limit=10, total=False)`. Use a positive integer for the page size.
+Use `None` to disable pagination.
+
+### Limit and offset
+
+Configure the bounds and total explicitly when needed:
 
 ```python
+from muffin_rest import LimitOffsetPagination
+
+
 class Users(PWRESTHandler):
     class Meta:
         model = User
-        limit = 20        # default page size
-        limit_min = 1
-        limit_max = 100
-        limit_total = True
+        pagination = LimitOffsetPagination(limit=20, max_limit=100)
 ```
+
+The default page size is 20. The maximum defaults to the page size.
 
 ```
 GET /api/user?limit=50&offset=100
 ```
 
-Negative limits return `400`. A non-negative `limit` is clamped to `[limit_min, limit_max]` and `offset` to `>= 0`. Invalid
-numbers return `400`. A `limit` of `0` is clamped up to `limit_min`, so it
-returns one row by default. Set `limit_min = 0` to let `limit=0` return all
+Negative limits return `400`. A non-negative `limit` is clamped to `[min_limit, max_limit]` and `offset` to `>= 0`. Invalid
+numbers return `400`. A `limit` of `0` is clamped up to `min_limit`, so it
+returns one row by default. Set `min_limit = 0` to let `limit=0` return all
 rows.
 
 Responses carry:
@@ -233,14 +242,54 @@ Responses carry:
 | ------ | ------- |
 | `x-limit` | applied page size |
 | `x-offset` | applied offset |
-| `x-total` | total rows, unless `limit_total = False` |
+| `x-total` | total rows, unless `total=False` |
 
-With `limit_total = False`, the backend skips the count query and the `x-total`
+With `total=False`, the backend skips the count query and the `x-total`
 header. This is the usual choice for large tables where an exact count is
-expensive. Mongo aggregation pipelines always compute the count.
+expensive.
 
-Setting `Meta.limit = 0` disables pagination entirely: no count, no headers,
+Setting `Meta.pagination = None` disables pagination entirely: no count, no headers,
 and no `limit`/`offset` handling.
+
+### Cursor pagination
+
+```python
+from muffin_rest import CursorPagination
+
+
+class Events(PWRESTHandler):
+    class Meta:
+        model = Event
+        pagination = CursorPagination(ordering="-created_at", limit=20, max_limit=100)
+```
+
+Start with `GET /api/event?limit=20`. Copy the response's `X-Next-Cursor`
+value into `GET /api/event?limit=20&cursor=...`. Keep the same filters
+throughout. Stop when the header is absent. Each request fetches at most
+one extra row to detect the end, without counting or using an offset.
+Invalid cursors, `sort` and `offset` return HTTP 400.
+
+The default order is the primary key ascending. Prefix a field with `-`
+for descending order. Ties use the single primary key in the same direction.
+Use stable, non-null fields with an index covering the ordering and key.
+Both fields must be available in the dump schema and round-trip as scalar
+JSON values. Built-in backends validate the configuration when the handler
+class is defined. Peewee composite primary keys require limit/offset pagination. MongoDB pipelines must preserve these fields. Cursor values are
+readable and unsigned. Use only fields clients may see and apply authorization
+and filters on every request. Pages do not represent a frozen snapshot.
+
+### Custom strategies
+
+A custom strategy implements the `Pagination` protocol. Its `openapi` property
+returns a list of query parameter definitions. Its asynchronous
+`apply(handler, request, collection)` returns `(query, page)`. Create a fresh
+`Page` for each request or return `None` as the page to bypass pagination.
+
+Subclass `Page` to customize `process_result(data)` and
+`process_headers(headers)`. The first returns the rows to serialize and
+can save metadata for the second to write to the response. The strategy
+itself is shared across requests. Set `fixed_order = True` on the strategy
+to bypass the handler's sorting step and omit `sort` from OpenAPI.
 
 ## Field selection
 

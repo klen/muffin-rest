@@ -10,7 +10,7 @@ from http_router.types import TMethodsArg
 from muffin import Request
 from muffin.handler import Handler, HandlerMeta
 
-from muffin_rest import LIMIT_PARAM, OFFSET_PARAM, openapi
+from muffin_rest import openapi
 from muffin_rest.api import API
 from muffin_rest.errors import APIError
 from muffin_rest.filters import Filter
@@ -20,6 +20,7 @@ from muffin_rest.types import TSchemaRes
 
 from .errors import HandlerNotBindedError
 from .options import RESTOptions
+from .pagination import Page
 from .types import TVCollection, TVResource
 
 
@@ -62,6 +63,7 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
     meta_class: type[RESTOptions] = RESTOptions
     _api: API | None = None
 
+    page: Page | None = None
     filters: dict[str, Any] | None = None
     sorting: dict[str, Any] | None = None
 
@@ -117,21 +119,18 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
         self.collection, self.filters = await self.filter(request, self.collection)
 
         # Sort collection
-        self.collection, self.sorting = await self.sort(request, self.collection)
+        if not meta.fixed_order:
+            self.collection, self.sorting = await self.sort(request, self.collection)
 
         # Paginate the collection
-        headers = None
-        if meta.limit:
-            limit, offset = self.paginate_prepare_params(request)
-            if limit and offset >= 0:
-                self.collection, total = await self.paginate(request, limit=limit, offset=offset)
-                headers = self.paginate_prepare_headers(limit, offset, total)
+        if meta.pagination is not None:
+            self.collection, self.page = await meta.pagination.apply(self, request, self.collection)
 
         response = await method(request)
 
-        if headers:
+        if self.page is not None:
             response = parse_response(response)
-            response.headers.update(cast("Any", headers))
+            self.page.process_headers(response.headers)
 
         return response
 
@@ -177,34 +176,29 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
 
     # Paginate
     # --------
-    def paginate_prepare_headers(
-        self, limit: int, offset: int, total: int | None = None
-    ) -> dict[str, int]:
-        """Prepare pagination headers."""
-        headers = {"x-limit": limit, "x-offset": offset}
-        if total is not None:
-            headers["x-total"] = total
-        return headers
+    @property
+    def cursor_key(self) -> str:
+        """Unique field used to break ties in cursor ordering."""
+        raise NotImplementedError
 
-    def paginate_prepare_params(self, request: Request) -> tuple[int, int]:
-        """Prepare pagination params."""
-        meta = self.meta
-        query = request.url.query
-        limit = query.get(LIMIT_PARAM) or meta.limit
-        try:
-            limit = int(limit)
-            offset = max(0, int(query.get(OFFSET_PARAM, 0)))
-        except ValueError as exc:
-            raise APIError.BAD_REQUEST("Pagination params are invalid") from exc
-        if limit < 0:
-            raise APIError.BAD_REQUEST("Pagination params are invalid")
-        return min(max(limit, meta.limit_min), meta.limit_max), offset
+    async def cursor_page(
+        self,
+        collection: TVCollection,
+        keys: tuple[str, ...],
+        position: tuple | None,
+        *,
+        descending: bool,
+        limit: int,
+    ) -> Any:
+        """Build an ordered query for rows strictly beyond the supplied position."""
+        raise NotImplementedError
 
-    @abc.abstractmethod
-    async def paginate(
-        self, request: Request, *, limit: int = 0, offset: int = 0
-    ) -> tuple[Any, int | None]:
-        """Paginate the results."""
+    async def count(self, collection: TVCollection) -> int:
+        """Count matching records before slicing."""
+        raise NotImplementedError
+
+    async def slice(self, collection: TVCollection, *, limit: int, offset: int) -> Any:
+        """Select a page from the sorted collection."""
         raise NotImplementedError
 
     # Manage data
@@ -284,7 +278,10 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
         *,
         many: bool = False,
     ) -> TSchemaRes | list[TSchemaRes]:
-        """Serialize the given response."""
+        """Process a paginated collection before serializing its requested fields."""
+        if many and self.page is not None:
+            data = self.page.process_result(data)
+
         schema = self.get_schema(request)
         return cast("TSchemaRes | list[TSchemaRes]", schema.dump(data, many=many))
 

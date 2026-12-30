@@ -20,7 +20,7 @@ Create `app.py`:
 import peewee as pw
 from muffin import Application
 from muffin_peewee import Plugin as Peewee
-from muffin_rest import API
+from muffin_rest import API, LimitOffsetPagination
 from muffin_rest.peewee import PWRESTHandler
 
 app = Application("petstore", debug=True)
@@ -46,7 +46,7 @@ class Pets(PWRESTHandler):
         model = Pet
         filters = ("status", "name")
         sorting = ("name", ("id", {"default": "desc"}))
-        limit = 10
+        pagination = LimitOffsetPagination(10)
 
 
 api.setup(app, prefix="/api")

@@ -90,14 +90,15 @@ async def prepare_collection(self, request) -> Any                  # abstract
 async def prepare_resource(self, request) -> Any | None
 async def filter(self, request, collection) -> tuple[Any, dict]
 async def sort(self, request, collection) -> tuple[Any, dict]
-async def paginate(self, request, *, limit, offset) -> tuple[Any, int | None]  # abstract
+async def count(self, collection) -> int
+async def slice(self, collection, *, limit, offset) -> Any
 ```
 
-Pagination helpers:
+[Pagination](querying.md#pagination) strategies implement `Pagination`:
 
 ```python
-def paginate_prepare_params(self, request) -> tuple[int, int]
-def paginate_prepare_headers(self, limit, offset, total) -> dict
+LimitOffsetPagination(limit=20, min_limit=1, max_limit=None, total=True)
+CursorPagination(ordering=None, limit=20, max_limit=None)
 ```
 
 Serialization methods:
@@ -142,10 +143,7 @@ Every backend reads these from `Meta`:
 | Option | Default |
 | ------ | ------- |
 | `name` | table, collection, or class name |
-| `limit` | `0` |
-| `limit_min` | `1` |
-| `limit_max` | `limit` |
-| `limit_total` | `True` |
+| `pagination` | `None` |
 | `filters` | `()` |
 | `sorting` | `()` |
 | `Schema` | generated |
@@ -268,8 +266,9 @@ so on.
 | --------- | ---------- | ------- |
 | `where` | list | JSON filter object |
 | `sort` | list | comma-separated fields, `-` for descending |
-| `limit` | list, when `Meta.limit` | page size |
-| `offset` | list, when `Meta.limit` | page offset |
+| `limit` | list, both strategies | page size |
+| `cursor` | list, with `CursorPagination` | token from the previous page |
+| `offset` | list, with `LimitOffsetPagination` | page offset |
 | `schema_only` | all | comma-separated fields to keep |
 | `schema_exclude` | all | comma-separated fields to drop |
 
@@ -278,6 +277,7 @@ Response headers:
 | Header | Meaning |
 | ------ | ------- |
 | `x-limit` | applied page size |
+| `x-next-cursor` | cursor for the next page, omitted on the last page |
 | `x-offset` | applied offset |
 | `x-total` | total rows, unless disabled |
 

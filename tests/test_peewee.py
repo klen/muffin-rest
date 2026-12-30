@@ -9,6 +9,7 @@ from muffin_peewee import JSONLikeField
 from muffin_peewee import Plugin as Peewee
 from muffin_peewee.fields import StrEnumField
 
+from muffin_rest import CursorPagination, LimitOffsetPagination
 from muffin_rest.filters import MultiFilter
 from muffin_rest.peewee import PWRESTHandler
 
@@ -70,7 +71,7 @@ async def endpoint_cls(api):
     class ResourceEndpoint(PWRESTHandler[Resource]):
         class Meta:
             filters = ("active", "name", "group_id", ("oid", {"field": "id"}), "count")
-            limit = 10
+            pagination = LimitOffsetPagination(10)
             model = Resource
             sorting = (("id", {"field": Resource.id, "default": "desc"}), "name", Resource.count)
             delete_recursive = True
@@ -504,9 +505,15 @@ async def test_composite_pk(db, api, client):
         class Meta:
             primary_key = pw.CompositeKey("tenant", "seq")
 
+    with pytest.raises(ValueError, match="single primary key"):
+
+        class InvalidCursor(PWRESTHandler):
+            class Meta:
+                model = CompositePKModel
+                pagination = CursorPagination(ordering="body")
+
     await db.manager.create_tables(CompositePKModel)
 
-    from muffin_rest.peewee import PWRESTHandler
     from muffin_rest.peewee.utils import SEPARATOR
 
     @api.route("/composite-pk", "/composite-pk/{id}")
@@ -564,4 +571,4 @@ def test_composite_pk_field():
 
 @pytest.mark.usefixtures("endpoint_cls")
 class TestBackendContract(BackendContract):
-    pass
+    endpoint_fixture = "endpoint_cls"

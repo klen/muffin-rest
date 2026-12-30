@@ -12,6 +12,7 @@ from peewee_aio.model import AIOModel
 
 from muffin_rest.errors import APIError
 from muffin_rest.handler import RESTBase
+from muffin_rest.pagination import seek_query
 from muffin_rest.peewee.openapi import PeeweeOpenAPIMixin
 from muffin_rest.peewee.utils import id_to_composite_keys
 
@@ -76,22 +77,32 @@ class PWRESTHandler(PeeweeOpenAPIMixin, RESTBase[TVResource, TVCollection]):
 
         return cast("TVResource", resource)
 
-    async def paginate(
-        self, request: Request, *, limit: int = 0, offset: int = 0
-    ) -> tuple[Any, int | None]:
-        """Paginate the collection."""
-        if self.meta.limit_total:
-            cqs = self.collection.order_by()
-            if cqs._group_by:  # type: ignore[misc]
-                cqs._returning = cqs._group_by  # type: ignore[misc]
-                cqs._having = None  # type: ignore[misc]
+    @property
+    def cursor_key(self) -> str:
+        return self.meta.model_pk.name
 
-            count = await self.meta.manager.count(cqs)
+    async def cursor_page(
+        self,
+        collection: TVCollection,
+        keys: tuple[str, ...],
+        position: tuple | None,
+        *,
+        descending: bool,
+        limit: int,
+    ) -> TVCollection:
+        columns = [self.meta.model._meta.fields[key] for key in keys]
+        query = seek_query(collection, columns, position, descending=descending)
+        return query.limit(limit)
 
-        else:
-            count = None
+    async def count(self, collection: TVCollection) -> int:
+        cqs = collection.order_by()
+        if cqs._group_by:  # type: ignore[misc]
+            cqs._returning = cqs._group_by  # type: ignore[misc]
+            cqs._having = None  # type: ignore[misc]
+        return await self.meta.manager.count(cqs)
 
-        return self.collection.offset(offset).limit(limit), count
+    async def slice(self, collection: TVCollection, *, limit: int, offset: int) -> TVCollection:
+        return collection.offset(offset).limit(limit)
 
     async def get(self, request: Request, *, resource: TVResource | None = None) -> Any:
         """Get resource or collection of resources."""

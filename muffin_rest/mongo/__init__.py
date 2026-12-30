@@ -13,6 +13,7 @@ from muffin_rest.mongo.filters import MongoFilters
 from muffin_rest.mongo.schema import MongoSchema
 from muffin_rest.mongo.sorting import MongoSorting
 from muffin_rest.mongo.utils import MongoChain
+from muffin_rest.pagination import CursorPagination
 
 from .types import TVCollection, TVResource
 
@@ -45,6 +46,8 @@ class MongoRESTOptions(RESTOptions):
         self.name = getattr(self, "name", self.collection.name.lower())
         self.name = self.name or self.collection.name.lower()
         super().setup(cls)
+        if isinstance(self.pagination, CursorPagination):
+            self.pagination.validate(self.collection_id, self.Schema)
 
 
 class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):
@@ -57,25 +60,54 @@ class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):
         """Initialize Peeewee QuerySet for a binded to the resource model."""
         return MongoChain(self.meta.collection)
 
-    async def paginate(  # type: ignore[override]
-        self, request: Request, *, limit: int = 0, offset: int = 0
-    ) -> tuple[Any, Any]:
-        """Paginate collection."""
+    @property
+    def cursor_key(self) -> str:
+        return self.meta.collection_id
+
+    async def cursor_page(
+        self,
+        collection: MongoChain,
+        keys: tuple[str, ...],
+        position: tuple | None,
+        *,
+        descending: bool,
+        limit: int,
+    ) -> Any:
+        sorting = [(key, -1 if descending else 1) for key in keys]
+        boundary = None
+        if position is not None:
+            op = "$lt" if descending else "$gt"
+            boundary = {keys[-1]: {op: position[-1]}}
+            if len(keys) == 2:
+                boundary = {
+                    "$or": [
+                        {keys[0]: {op: position[0]}},
+                        {keys[0]: position[0], **boundary},
+                    ]
+                }
         if self.meta.aggregate:
-            pipeline_all = [*map(dict, self.meta.aggregate), {"$skip": offset}, {"$limit": limit}]
-            pipeline_num = [
-                *map(dict, self.meta.aggregate),
-                {"$group": {self.meta.collection_id: None, "total": {"$sum": 1}}},
-            ]
-            counts = await self.collection.aggregate(pipeline_num).to_list(None)
-            return (
-                self.collection.aggregate(pipeline_all),
-                (counts and counts[0]["total"]) or 0,
-            )
-        total = None
-        if self.meta.limit_total:
-            total = await self.collection.count()
-        return self.collection.skip(offset).limit(limit), total
+            pipeline = list(map(dict, self.meta.aggregate))
+            if boundary:
+                pipeline.append({"$match": boundary})
+            pipeline.extend([{"$sort": dict(sorting)}, {"$limit": limit}])
+            return collection.aggregate(pipeline)
+        if boundary:
+            collection.find(boundary)
+        collection.sort(sorting)
+        return collection.limit(limit)
+
+    async def count(self, collection: MongoChain) -> int:
+        if self.meta.aggregate:
+            pipeline = [*map(dict, self.meta.aggregate), {"$count": "total"}]
+            counts = await collection.aggregate(pipeline).to_list(None)
+            return counts[0]["total"] if counts else 0
+        return await collection.count()
+
+    async def slice(self, collection: MongoChain, *, limit: int, offset: int) -> Any:
+        if self.meta.aggregate:
+            pipeline = [*map(dict, self.meta.aggregate), {"$skip": offset}, {"$limit": limit}]
+            return collection.aggregate(pipeline)
+        return collection.skip(offset).limit(limit)
 
     async def get(self, request: Request, *, resource: TVResource | None = None) -> Any:
         """Get resource or collection of resources."""

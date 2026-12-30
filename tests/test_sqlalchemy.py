@@ -2,6 +2,7 @@ import pytest
 import sqlalchemy as sa
 from muffin_databases import Plugin as DB
 
+from muffin_rest import LimitOffsetPagination
 from muffin_rest.filters import MultiFilter
 
 from .backend_contract import BackendContract
@@ -71,7 +72,7 @@ def ResourceEndpoint(api, db, Resource):
                 ("oid", {"field": "id"}),
                 SAFilter("category", field=Resource.c.category_id),
             )
-            limit = 10
+            pagination = LimitOffsetPagination(10)
             sorting = ("name", {"default": "asc"}), "count"
             table = Resource
 

@@ -126,23 +126,26 @@ exist. It runs for collection requests too, where it returns `None`.
 ```python
 async def filter(self, request, collection) -> tuple[collection, dict]
 async def sort(self, request, collection) -> tuple[collection, dict]
-async def paginate(self, request, *, limit, offset) -> tuple[collection, int | None]
+async def count(self, collection) -> int
+async def slice(self, collection, *, limit, offset) -> collection
 ```
 
-`filter` and `sort` delegate to `Meta.filters` and `Meta.sorting` and return the
-parsed parameters alongside the collection. `paginate` returns the page and the
-total count, or `None` when the count was skipped. `paginate` is only called
-when `Meta.limit` is non-zero.
+After filtering and sorting, the handler calls
+`Meta.pagination.apply(self, request, collection)` if configured.
+The strategy returns a query or cursor and a request-local `Page` stored in `self.page`. The built-in
+`LimitOffsetPagination` calls `count` only when totals are enabled,
+then calls `slice` to constrain the query. `CursorPagination` requests one
+extra row. Both strategies leave execution of the page query to `get`.
 
-Pagination parameters are prepared by:
+In `get`, inspect `self.page.limit` for the effective page size.
+A `LimitOffsetPage` also exposes `offset` and `total`. When pagination
+is disabled, `self.page` is `None`.
 
-```python
-def paginate_prepare_params(self, request) -> tuple[int, int]
-def paginate_prepare_headers(self, limit, offset, total) -> dict
-```
-
-The first clamps `limit` to `[limit_min, limit_max]` and turns a negative
-`offset` into `0`. The second builds `x-limit`, `x-offset`, and `x-total`.
+For paginated lists, `dump(..., many=True)` calls `self.page.process_result(data)`
+before field selection. A `CursorPage` removes the extra row and sets
+`next_cursor` from the last visible record. After `get` returns,
+`__call__` calls `self.page.process_headers(response.headers)`.
+Detail requests and bulk writes bypass both hooks.
 
 ### Serialization
 
@@ -217,7 +220,7 @@ class Pets(PWRESTHandler):
 
 The method is bound to the API router and added to the OpenAPI spec. It receives
 `resource` when the path contains `{id}`. Custom routes bypass the collection
-pipeline, so call `self.filter`, `self.sort`, or `self.paginate` yourself if you
+pipeline, so call `self.filter`, `self.sort`, or `self.meta.pagination.apply` yourself if you
 need them.
 
 `route` accepts multiple paths and standard router options:
