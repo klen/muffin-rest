@@ -563,3 +563,24 @@ async def test_custom_pagination(apiclient, source_endpoint):
     res = await apiclient.get("/api/source", limit=1)
     assert await res.json() == [1, 2, 3]
     assert "x-limit" not in res.headers
+
+
+async def test_page_size_shorthand(api, apiclient):
+    @api.route
+    class Short(RESTHandler):
+        class Meta:
+            name = "short"
+            pagination = 2
+            Schema = FakeSchema
+
+        async def prepare_collection(self, request):
+            return [1, 2, 3]
+
+        async def slice(self, collection, *, limit, offset):
+            return collection[offset : offset + limit]
+
+    assert Short.meta.pagination == LimitOffsetPagination(limit=2, total=False)
+    res = await apiclient.get("/api/short", limit=10)
+    assert await res.json() == [1, 2]
+    assert "x-total" not in res.headers
+    assert res.headers["x-limit"] == "2"

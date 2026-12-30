@@ -31,7 +31,7 @@ The Mongo backend needs `muffin-mongo`; it is not an extra of this package.
 
 ```python
 from muffin import Application
-from muffin_rest import API, LimitOffsetPagination
+from muffin_rest import API
 from muffin_rest.peewee import PWRESTHandler
 
 from models import User
@@ -46,7 +46,7 @@ class Users(PWRESTHandler):
         model = User
         filters = "name", "email"
         sorting = "name", ("created_at", {"default": "desc"})
-        pagination = LimitOffsetPagination(20)
+        pagination = 10  # limit/offset without a count query
 
 
 api.setup(app, prefix="/api")

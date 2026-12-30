@@ -5,7 +5,7 @@ from contextlib import suppress
 from .api import API
 from .errors import APIError
 from .handler import RESTHandler
-from .pagination import LimitOffsetPagination, Pagination
+from .pagination import CursorPagination, LimitOffsetPagination, Pagination
 
 # Just an alias to support legacy style
 Api = API
@@ -15,6 +15,7 @@ __all__ = (
     "API",
     "APIError",
     "Api",
+    "CursorPagination",
     "LimitOffsetPagination",
     "MongoFilter",
     "MongoFilters",

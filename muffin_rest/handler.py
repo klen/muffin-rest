@@ -117,7 +117,8 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
         self.collection, self.filters = await self.filter(request, self.collection)
 
         # Sort collection
-        self.collection, self.sorting = await self.sort(request, self.collection)
+        if not meta.fixed_order:
+            self.collection, self.sorting = await self.sort(request, self.collection)
 
         # Paginate the collection
         headers = None
@@ -174,6 +175,23 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
 
     # Paginate
     # --------
+    @property
+    def cursor_key(self) -> str:
+        """Unique field used to break ties in cursor ordering."""
+        raise NotImplementedError
+
+    async def cursor_page(
+        self,
+        collection: TVCollection,
+        keys: tuple[str, ...],
+        position: tuple | None,
+        *,
+        descending: bool,
+        limit: int,
+    ) -> list:
+        """Fetch ordered rows strictly beyond the supplied position."""
+        raise NotImplementedError
+
     async def count(self, collection: TVCollection) -> int:
         """Count matching records before slicing."""
         raise NotImplementedError

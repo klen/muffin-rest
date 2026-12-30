@@ -57,6 +57,42 @@ class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):
         """Initialize Peeewee QuerySet for a binded to the resource model."""
         return MongoChain(self.meta.collection)
 
+    @property
+    def cursor_key(self) -> str:
+        return self.meta.collection_id
+
+    async def cursor_page(
+        self,
+        collection: MongoChain,
+        keys: tuple[str, ...],
+        position: tuple | None,
+        *,
+        descending: bool,
+        limit: int,
+    ) -> list:
+        sorting = [(key, -1 if descending else 1) for key in keys]
+        boundary = None
+        if position is not None:
+            op = "$lt" if descending else "$gt"
+            boundary = {keys[-1]: {op: position[-1]}}
+            if len(keys) == 2:
+                boundary = {
+                    "$or": [
+                        {keys[0]: {op: position[0]}},
+                        {keys[0]: position[0], **boundary},
+                    ]
+                }
+        if self.meta.aggregate:
+            pipeline = list(map(dict, self.meta.aggregate))
+            if boundary:
+                pipeline.append({"$match": boundary})
+            pipeline.extend([{"$sort": dict(sorting)}, {"$limit": limit}])
+            return await collection.aggregate(pipeline).to_list(None)
+        if boundary:
+            collection.find(boundary)
+        collection.sort(sorting)
+        return await collection.limit(limit).to_list(None)
+
     async def count(self, collection: MongoChain) -> int:
         if self.meta.aggregate:
             pipeline = [*map(dict, self.meta.aggregate), {"$count": "total"}]
@@ -75,7 +111,11 @@ class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):
         if resource is not None:
             return await self.dump(request, resource)
 
-        docs = await self.collection.to_list(None)
+        docs = (
+            self.collection
+            if isinstance(self.collection, list)
+            else await self.collection.to_list(None)
+        )
         return await self.dump(request, docs, many=True)
 
     async def prepare_resource(self, request: Request) -> TVResource | None:

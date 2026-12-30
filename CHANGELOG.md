@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `MultiFilter` for filters that parse a nested object and combine child filters; `filters` accepts the same entries as `Meta.filters`.
 - Python 3.15 support.
+- Forward cursor pagination with a primary-key tie-breaker and `X-Next-Cursor`.
+- Integer shorthand `pagination = 10` for `LimitOffsetPagination(10, total=False)`.
 - Pluggable pagination with the `Pagination` protocol and `LimitOffsetPagination`.
 - Documentation guides in `docs/`: tutorial, handler lifecycle, backends, custom backend, querying, schemas, OpenAPI, errors, cookbook, API reference, and development.
 - MkDocs Material build (`make docs`, `make docs-serve`) and a GitHub Pages workflow.

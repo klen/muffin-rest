@@ -11,6 +11,7 @@ from marshmallow_sqlalchemy import SQLAlchemyAutoSchema as BaseSQLAlchemyAutoSch
 
 from muffin_rest.errors import APIError
 from muffin_rest.handler import RESTHandler, RESTOptions
+from muffin_rest.pagination import seek_query
 from muffin_rest.sqlalchemy.filters import SAFilters
 from muffin_rest.sqlalchemy.sorting import SASorting
 
@@ -119,6 +120,23 @@ class SARESTHandler(RESTHandler[TVResource, TVCollection]):
         """Initialize Peeewee QuerySet for a binded to the resource model."""
         return self.meta.table.select()
 
+    @property
+    def cursor_key(self) -> str:
+        return self.meta.table_pk.key
+
+    async def cursor_page(
+        self,
+        collection: sa.sql.Select,
+        keys: tuple[str, ...],
+        position: tuple | None,
+        *,
+        descending: bool,
+        limit: int,
+    ) -> list:
+        columns = [self.meta.table.c[key] for key in keys]
+        query = seek_query(collection.order_by(None), columns, position, descending=descending)
+        return list(await self.meta.database.fetch_all(query.limit(limit)))
+
     async def count(self, collection: sa.sql.Select) -> int:
         sqs = collection.order_by(None).subquery()
         return await self.meta.database.fetch_val(sa.select(sa.func.count()).select_from(sqs))
@@ -131,7 +149,11 @@ class SARESTHandler(RESTHandler[TVResource, TVCollection]):
         if resource is not None:
             return await self.dump(request, resource)
 
-        rows = await self.meta.database.fetch_all(self.collection)
+        rows = (
+            self.collection
+            if isinstance(self.collection, list)
+            else await self.meta.database.fetch_all(self.collection)
+        )
         return await self.dump(request, rows, many=True)
 
     async def prepare_resource(self, request: Request) -> TVResource | None:

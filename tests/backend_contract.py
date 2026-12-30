@@ -1,11 +1,16 @@
 """HTTP behavior shared by all storage adapters."""
 
+import pytest
+
+from muffin_rest import CursorPagination
+
 
 class BackendContract:
     """Subclasses register their existing endpoint fixture with pytest.usefixtures."""
 
     path = "/api/resource"
     id_field = "id"
+    endpoint_fixture = "ResourceEndpoint"
 
     async def create(self, client, name, **fields):
         res = await client.post(self.path, json={"name": name, **fields})
@@ -67,3 +72,40 @@ class BackendContract:
         res = await apiclient.get(f"{self.path}?offset=bad")
         assert res.status_code == 400
         assert (await res.json())["error"] is True
+
+    @pytest.mark.parametrize("ordering", [None, "name", "-name"])
+    async def test_cursor(self, apiclient, request, ordering):
+        endpoint = request.getfixturevalue(self.endpoint_fixture)
+        endpoint.meta.pagination = CursorPagination(ordering=ordering, limit=2)
+        items = [await self.create(apiclient, name) for name in ("b", "a", "b", "b", "z")]
+        filters = {"name": {"$in": ["a", "b"]}}
+        expected = items[:4]
+        if ordering:
+            expected.sort(
+                key=lambda row: (row["name"], row[self.id_field]), reverse=ordering.startswith("-")
+            )
+
+        first = await apiclient.get(self.path, filters=filters)
+        assert first.status_code == 200
+        assert "x-total" not in first.headers
+        assert "x-offset" not in first.headers
+        assert first.headers["x-limit"] == "2"
+        rows = await first.json()
+        assert len(rows) == 2
+        cursor = first.headers["x-next-cursor"]
+        await apiclient.delete(f"{self.path}/{rows[-1][self.id_field]}")
+        last = await apiclient.get(self.path, filters=filters, query={"cursor": cursor})
+        assert last.status_code == 200
+        assert "x-next-cursor" not in last.headers
+        rows.extend(await last.json())
+        assert [r[self.id_field] for r in rows] == [r[self.id_field] for r in expected]
+
+    async def test_cursor_params(self, apiclient, request):
+        endpoint = request.getfixturevalue(self.endpoint_fixture)
+        endpoint.meta.pagination = CursorPagination(limit=2)
+        for query in ({"cursor": "!"}, {"cursor": "e30"}, {"sort": "-name"}, {"offset": "1"}):
+            res = await apiclient.get(self.path, query=query)
+            assert res.status_code == 400
+        res = await apiclient.get(self.path)
+        assert await res.json() == []
+        assert "x-next-cursor" not in res.headers

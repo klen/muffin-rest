@@ -257,7 +257,7 @@ class OpenAPIMixin:
 
             if method == "get" and not is_resource_route:
                 operations[method]["parameters"] = []
-                if meta.sorting:
+                if meta.sorting and not meta.fixed_order:
                     operations[method]["parameters"].append(meta.sorting.openapi)
 
                 if meta.filters:

@@ -4,7 +4,7 @@ import marshmallow as ma
 import pytest
 from asgi_tools.request import Request
 
-from muffin_rest import LimitOffsetPagination
+from muffin_rest import CursorPagination, LimitOffsetPagination
 
 
 @pytest.fixture(autouse=True)
@@ -210,6 +210,12 @@ def test_responses_and_request_bodies():
     params = {p["name"]: p["schema"] for p in paths["/pet"]["get"]["parameters"]}
     assert params["limit"] == {"type": "integer", "minimum": 1, "maximum": 50, "default": 10}
     assert params["offset"] == {"type": "integer", "minimum": 0, "default": 0}
+
+    Pets.meta.pagination = CursorPagination(limit=5)
+    cursor_api = _handler_api()
+    cursor_api.route(Pets)
+    params = render_openapi(cursor_api)["paths"]["/pet"]["get"]["parameters"]
+    assert [p["name"] for p in params] == ["limit", "cursor"]
 
     post_schema = paths["/pet"]["post"]["requestBody"]["content"]["application/json"]["schema"]
     assert post_schema["oneOf"][0] == {"$ref": "#/components/schemas/PetSchema"}

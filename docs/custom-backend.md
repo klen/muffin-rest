@@ -200,6 +200,13 @@ The built-in strategy passes the filtered and sorted collection to
 `slice`. Apply the limit and offset in the database query. Implement
 `count` for totals, or use `total=False` to skip that query.
 
+For `CursorPagination`, expose a `cursor_key` property with the unique field
+name and implement `async cursor_page(collection, keys, position, *, descending, limit)`.
+Return a list of up to `limit` records in key order. The strategy includes the
+lookahead row in this limit. A position of `None` starts the traversal.
+Otherwise select tuples strictly after the supplied values in the requested
+direction. The collection passed to `get` is then a list of page records.
+
 ## Saving
 
 `save` receives validated data, not a raw request body. It must return the

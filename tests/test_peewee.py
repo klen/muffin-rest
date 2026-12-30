@@ -565,4 +565,4 @@ def test_composite_pk_field():
 
 @pytest.mark.usefixtures("endpoint_cls")
 class TestBackendContract(BackendContract):
-    pass
+    endpoint_fixture = "endpoint_cls"

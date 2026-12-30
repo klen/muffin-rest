@@ -3,7 +3,7 @@ import pytest
 from bson import ObjectId
 from muffin_mongo import Plugin as Mongo
 
-from muffin_rest import LimitOffsetPagination
+from muffin_rest import CursorPagination, LimitOffsetPagination
 from muffin_rest.filters import MultiFilter
 
 from .backend_contract import BackendContract
@@ -289,6 +289,13 @@ async def test_paginate_with_aggregate(api, apiclient, resources):
     res = await apiclient.get("/api/aggregated")
     assert len(await res.json()) == 2
     assert "x-total" not in res.headers
+
+    AggregatedHandler.meta.pagination = CursorPagination(limit=5)
+    first = await apiclient.get("/api/aggregated")
+    last = await apiclient.get("/api/aggregated", query={"cursor": first.headers["x-next-cursor"]})
+    assert "x-next-cursor" not in last.headers
+    rows = await first.json() + await last.json()
+    assert len({row["_id"] for row in rows}) == 10
 
 
 async def test_batch_ops(client, ResourceEndpoint, resources):

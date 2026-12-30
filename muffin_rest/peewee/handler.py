@@ -12,6 +12,7 @@ from peewee_aio.model import AIOModel
 
 from muffin_rest.errors import APIError
 from muffin_rest.handler import RESTBase
+from muffin_rest.pagination import seek_query
 from muffin_rest.peewee.openapi import PeeweeOpenAPIMixin
 from muffin_rest.peewee.utils import id_to_composite_keys
 
@@ -76,6 +77,23 @@ class PWRESTHandler(PeeweeOpenAPIMixin, RESTBase[TVResource, TVCollection]):
 
         return cast("TVResource", resource)
 
+    @property
+    def cursor_key(self) -> str:
+        return self.meta.model_pk.name
+
+    async def cursor_page(
+        self,
+        collection: TVCollection,
+        keys: tuple[str, ...],
+        position: tuple | None,
+        *,
+        descending: bool,
+        limit: int,
+    ) -> list:
+        columns = [self.meta.model._meta.fields[key] for key in keys]
+        query = seek_query(collection, columns, position, descending=descending)
+        return list(await self.meta.manager.fetchall(query.limit(limit)))
+
     async def count(self, collection: TVCollection) -> int:
         cqs = collection.order_by()
         if cqs._group_by:  # type: ignore[misc]
@@ -91,7 +109,11 @@ class PWRESTHandler(PeeweeOpenAPIMixin, RESTBase[TVResource, TVCollection]):
         if resource is not None:
             return await self.dump(request, resource)
 
-        resources = await self.meta.manager.fetchall(self.collection)
+        resources = (
+            self.collection
+            if isinstance(self.collection, list)
+            else await self.meta.manager.fetchall(self.collection)
+        )
         return await self.dump(request, cast("list[TVResource]", resources), many=True)
 
     async def save(

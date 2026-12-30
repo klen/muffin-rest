@@ -206,7 +206,14 @@ Use `PWSort` or `MongoSort` for the other backends.
 
 ## Pagination
 
-Enable pagination on a collection with a reusable strategy:
+For a fixed default and maximum page size without a count query, use
+`pagination = 10` in `Meta`. This expands to
+`LimitOffsetPagination(limit=10, total=False)`. Use a positive integer for the page size.
+Use `None` to disable pagination.
+
+### Limit and offset
+
+Configure the bounds and total explicitly when needed:
 
 ```python
 from muffin_rest import LimitOffsetPagination
@@ -244,11 +251,40 @@ expensive.
 Setting `Meta.pagination = None` disables pagination entirely: no count, no headers,
 and no `limit`/`offset` handling.
 
+### Cursor pagination
+
+```python
+from muffin_rest import CursorPagination
+
+
+class Events(PWRESTHandler):
+    class Meta:
+        model = Event
+        pagination = CursorPagination(ordering="-created_at", limit=20, max_limit=100)
+```
+
+Start with `GET /api/event?limit=20`. Copy the response's `X-Next-Cursor`
+value into `GET /api/event?limit=20&cursor=...`. Keep the same filters
+throughout. Stop when the header is absent. Each request fetches at most
+one extra row to detect the end, without counting or using an offset.
+Invalid cursors, `sort` and `offset` return HTTP 400.
+
+The default order is the primary key ascending. Prefix a field with `-`
+for descending order. Ties use the single primary key in the same direction.
+Use stable, non-null fields with an index covering the ordering and key.
+Both fields must be available in the schema and round-trip as scalar JSON
+values. MongoDB pipelines must preserve these fields. Cursor values are
+readable and unsigned. Use only fields clients may see and apply authorization
+and filters on every request. Pages do not represent a frozen snapshot.
+
+### Custom strategies
+
 A custom strategy implements the `Pagination` protocol. Its async
 `apply(handler, request, collection)` returns a page and a dictionary of
 response headers. Its `openapi` property returns a list of query parameter
 definitions. Keep request state local to `apply` because the handler class
-shares one strategy across requests.
+shares one strategy across requests. Set `fixed_order = True` on the strategy
+to bypass the handler's sorting step and omit `sort` from OpenAPI.
 
 ## Field selection
 

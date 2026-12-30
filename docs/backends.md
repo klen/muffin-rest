@@ -172,10 +172,13 @@ with `$and`, sorting is appended, and `to_list()` materializes the result.
 ### Aggregation
 
 `Meta.aggregate` is used for list requests when pagination is enabled
-(`Meta.pagination` configured). Pagination appends `$skip` and `$limit`, and the total count
+(`Meta.pagination` configured). Limit/offset pagination appends `$skip` and `$limit`, and the total count
 is computed with a second pipeline. Request filters are merged into the first
 `$match` stage, or inserted at the front when there is none. The configured
 pipeline is not modified between requests.
+
+Cursor pagination appends the keyset boundary, sort and limit after the
+configured pipeline. Preserve a unique `_id` and the ordering field.
 
 With `Meta.pagination = None`, list requests use a plain `find` and the pipeline is
 ignored.

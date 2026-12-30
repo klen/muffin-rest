@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import marshmallow as ma
 
 from .filters import Filters
+from .pagination import LimitOffsetPagination
 from .sorting import Sorting
 
 if TYPE_CHECKING:
@@ -49,6 +50,11 @@ class RESTOptions:
     schema_meta: ClassVar[dict] = {}
     schema_unknown: str = ma.EXCLUDE
 
+    @property
+    def fixed_order(self) -> bool:
+        """Whether the pagination strategy owns the ordering."""
+        return getattr(self.pagination, "fixed_order", False)
+
     def __init__(self, cls: type[RESTBase]) -> None:
         """Inherit meta options."""
         for base in reversed(cls.mro()):
@@ -57,6 +63,11 @@ class RESTOptions:
                     if k in {"limit", "limit_min", "limit_max", "limit_total"}:
                         raise ValueError(f"Meta.{k} was removed. Use Meta.pagination instead.")
                     if not k.startswith("_"):
+                        if k == "pagination" and isinstance(v, int):
+                            if isinstance(v, bool):
+                                raise ValueError("Expected a positive page size or None")
+                            self.pagination = LimitOffsetPagination(v, total=False)
+                            continue
                         setattr(self, k, v)
 
         if getattr(self, self.base_property, None) is not None:

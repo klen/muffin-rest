@@ -23,7 +23,7 @@ class ObjectId(ma.fields.Field):
     ) -> Any:
         try:
             return bson.ObjectId(value)
-        except ValueError as exc:
+        except (ValueError, bson.errors.InvalidId) as exc:
             raise ma.ValidationError("invalid ObjectId `%s`" % value) from exc
 
     def _serialize(self, value: Any, attr: str | None, obj: Any, **kwargs: Any) -> Any:

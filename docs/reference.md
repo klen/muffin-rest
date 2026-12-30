@@ -98,6 +98,7 @@ async def slice(self, collection, *, limit, offset) -> Any
 
 ```python
 LimitOffsetPagination(limit=20, min_limit=1, max_limit=None, total=True)
+CursorPagination(ordering=None, limit=20, max_limit=None)
 ```
 
 Serialization methods:
@@ -265,7 +266,8 @@ so on.
 | --------- | ---------- | ------- |
 | `where` | list | JSON filter object |
 | `sort` | list | comma-separated fields, `-` for descending |
-| `limit` | list, with `LimitOffsetPagination` | page size |
+| `limit` | list, both strategies | page size |
+| `cursor` | list, with `CursorPagination` | token from the previous page |
 | `offset` | list, with `LimitOffsetPagination` | page offset |
 | `schema_only` | all | comma-separated fields to keep |
 | `schema_exclude` | all | comma-separated fields to drop |
@@ -275,6 +277,7 @@ Response headers:
 | Header | Meaning |
 | ------ | ------- |
 | `x-limit` | applied page size |
+| `x-next-cursor` | cursor for the next page, omitted on the last page |
 | `x-offset` | applied offset |
 | `x-total` | total rows, unless disabled |
 

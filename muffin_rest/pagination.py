@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import base64
+import json
+import operator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
+
+import marshmallow as ma
 
 from .errors import APIError
 
@@ -22,6 +27,25 @@ class Pagination(Protocol):
     async def apply(
         self, handler: RESTBase, request: Request, collection: Any
     ) -> tuple[Any, dict[str, str]]: ...
+
+
+def _page_size(request: Request, default: int, minimum: int, maximum: int) -> int:
+    try:
+        limit = int(request.url.query.get("limit", default))
+    except ValueError as exc:
+        raise APIError.BAD_REQUEST("Pagination params are invalid") from exc
+    if limit < 0:
+        raise APIError.BAD_REQUEST("Pagination params are invalid")
+    return min(max(limit, minimum), maximum)
+
+
+def _limit_param(default: int, minimum: int, maximum: int) -> dict:
+    return {
+        "name": "limit",
+        "in": "query",
+        "schema": {"type": "integer", "minimum": minimum, "maximum": maximum, "default": default},
+        "description": "The number of items to return",
+    }
 
 
 @dataclass(frozen=True)
@@ -45,13 +69,10 @@ class LimitOffsetPagination:
         """Parse and bound the requested page."""
         query = request.url.query
         try:
-            limit = int(query.get("limit", self.limit))
             offset = max(0, int(query.get("offset", 0)))
         except ValueError as exc:
             raise APIError.BAD_REQUEST("Pagination params are invalid") from exc
-        if limit < 0:
-            raise APIError.BAD_REQUEST("Pagination params are invalid")
-        return min(max(limit, self.min_limit), self.maximum), offset
+        return _page_size(request, self.limit, self.min_limit, self.maximum), offset
 
     async def apply(
         self, handler: RESTBase, request: Request, collection: Any
@@ -70,17 +91,7 @@ class LimitOffsetPagination:
     def openapi(self) -> list[dict]:
         """Describe the configured bounds and defaults."""
         return [
-            {
-                "name": "limit",
-                "in": "query",
-                "schema": {
-                    "type": "integer",
-                    "minimum": self.min_limit,
-                    "maximum": self.maximum,
-                    "default": self.limit,
-                },
-                "description": "The number of items to return",
-            },
+            _limit_param(self.limit, self.min_limit, self.maximum),
             {
                 "name": "offset",
                 "in": "query",
@@ -88,3 +99,86 @@ class LimitOffsetPagination:
                 "description": "The offset of items to return",
             },
         ]
+
+
+@dataclass(frozen=True)
+class CursorPagination:
+    """Forward keyset pagination on one non-null field and the primary key."""
+
+    fixed_order = True
+    ordering: str | None = None
+    limit: int = 20
+    max_limit: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.limit <= 0 or (self.max_limit is not None and self.max_limit < self.limit):
+            raise ValueError("Expected 0 < limit <= max_limit")
+        if self.ordering is not None and not self.ordering.removeprefix("-").isidentifier():
+            raise ValueError("Expected a field name optionally prefixed with '-'")
+
+    @property
+    def openapi(self) -> list[dict]:
+        return [
+            _limit_param(self.limit, 1, self.max_limit or self.limit),
+            {
+                "name": "cursor",
+                "in": "query",
+                "schema": {"type": "string"},
+                "description": "X-Next-Cursor from the preceding page",
+            },
+        ]
+
+    def decode(self, token: str, keys: tuple[str, ...], fields: dict) -> tuple:
+        """Restore typed values using the same schema as the outgoing cursor."""
+        try:
+            raw = base64.b64decode(token + "=" * (-len(token) % 4), altchars=b"-_", validate=True)
+            data = json.loads(raw)
+            if not isinstance(data, list) or len(data) != len(keys) + 1 or data[0] != self.ordering:
+                raise APIError.BAD_REQUEST("Invalid cursor")
+            if any(type(value) not in (str, int, float, bool) for value in data[1:]):
+                raise APIError.BAD_REQUEST("Invalid cursor")
+            return tuple(
+                fields[key].deserialize(value) for key, value in zip(keys, data[1:], strict=True)
+            )
+        except (ValueError, TypeError, OverflowError, RecursionError, ma.ValidationError) as exc:
+            raise APIError.BAD_REQUEST("Invalid cursor") from exc
+
+    async def apply(
+        self, handler: RESTBase, request: Request, collection: Any
+    ) -> tuple[Any, dict[str, str]]:
+        query = request.url.query
+        if "sort" in query or "offset" in query:
+            raise APIError.BAD_REQUEST("Cursor pagination does not accept sort or offset")
+        limit = _page_size(request, self.limit, 1, self.max_limit or self.limit)
+        pk = handler.cursor_key
+        order = self.ordering or pk
+        name = order.removeprefix("-")
+        keys = (pk,) if name == pk else (name, pk)
+        fields = handler.meta.Schema().dump_fields
+        if not all(key in fields for key in keys):
+            raise ValueError(f"Cursor fields must be available in the schema: {keys}")
+        token = query.get("cursor")
+        position = self.decode(token, keys, fields) if token is not None else None
+        rows = await handler.cursor_page(
+            collection, keys, position, descending=order.startswith("-"), limit=limit + 1
+        )
+        headers = {"x-limit": str(limit)}
+        if len(rows) > limit:
+            values = [fields[key].serialize(key, rows[limit - 1]) for key in keys]
+            if any(value is None for value in values):
+                raise ValueError("Cursor fields must be non-null")
+            raw = json.dumps([self.ordering, *values], allow_nan=False).encode()
+            headers["x-next-cursor"] = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+        return rows[:limit], headers
+
+
+def seek_query(query: Any, columns: list, position: tuple | None, *, descending: bool) -> Any:
+    """Apply a lexicographic boundary to a Peewee or SQLAlchemy query."""
+    if position is not None:
+        compare = operator.lt if descending else operator.gt
+        predicate = compare(columns[-1], position[-1])
+        if len(columns) == 2:
+            field = columns[0]
+            predicate = compare(field, position[0]) | ((field == position[0]) & predicate)
+        query = query.where(predicate)
+    return query.order_by(*(column.desc() if descending else column.asc() for column in columns))
