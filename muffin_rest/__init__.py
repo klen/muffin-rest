@@ -2,14 +2,10 @@
 
 from contextlib import suppress
 
-# Default query params
-LIMIT_PARAM = "limit"
-OFFSET_PARAM = "offset"
-
-
 from .api import API
 from .errors import APIError
 from .handler import RESTHandler
+from .pagination import LimitOffsetPagination, Pagination
 
 # Just an alias to support legacy style
 Api = API
@@ -19,6 +15,7 @@ __all__ = (
     "API",
     "APIError",
     "Api",
+    "LimitOffsetPagination",
     "MongoFilter",
     "MongoFilters",
     "MongoRESTHandler",
@@ -29,6 +26,7 @@ __all__ = (
     "PWRESTHandler",
     "PWSort",
     "PWSorting",
+    "Pagination",
     "RESTHandler",
     "SAFilter",
     "SAFilters",
@@ -56,5 +54,3 @@ with suppress(ImportError):
     from .mongo import MongoRESTHandler
     from .mongo.filters import MongoFilter, MongoFilters
     from .mongo.sorting import MongoSort, MongoSorting
-
-# ruff: noqa: E402

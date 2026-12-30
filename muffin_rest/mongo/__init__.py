@@ -57,25 +57,18 @@ class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):
         """Initialize Peeewee QuerySet for a binded to the resource model."""
         return MongoChain(self.meta.collection)
 
-    async def paginate(  # type: ignore[override]
-        self, request: Request, *, limit: int = 0, offset: int = 0
-    ) -> tuple[Any, Any]:
-        """Paginate collection."""
+    async def count(self, collection: MongoChain) -> int:
         if self.meta.aggregate:
-            pipeline_all = [*map(dict, self.meta.aggregate), {"$skip": offset}, {"$limit": limit}]
-            pipeline_num = [
-                *map(dict, self.meta.aggregate),
-                {"$group": {self.meta.collection_id: None, "total": {"$sum": 1}}},
-            ]
-            counts = await self.collection.aggregate(pipeline_num).to_list(None)
-            return (
-                self.collection.aggregate(pipeline_all),
-                (counts and counts[0]["total"]) or 0,
-            )
-        total = None
-        if self.meta.limit_total:
-            total = await self.collection.count()
-        return self.collection.skip(offset).limit(limit), total
+            pipeline = [*map(dict, self.meta.aggregate), {"$count": "total"}]
+            counts = await collection.aggregate(pipeline).to_list(None)
+            return counts[0]["total"] if counts else 0
+        return await collection.count()
+
+    async def slice(self, collection: MongoChain, *, limit: int, offset: int) -> Any:
+        if self.meta.aggregate:
+            pipeline = [*map(dict, self.meta.aggregate), {"$skip": offset}, {"$limit": limit}]
+            return collection.aggregate(pipeline)
+        return collection.skip(offset).limit(limit)
 
     async def get(self, request: Request, *, resource: TVResource | None = None) -> Any:
         """Get resource or collection of resources."""

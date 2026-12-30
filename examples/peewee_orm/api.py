@@ -6,6 +6,7 @@ from pathlib import Path
 
 from muffin import ResponseText
 
+from muffin_rest import LimitOffsetPagination
 from muffin_rest import API
 from muffin_rest.peewee import PWRESTHandler
 
@@ -76,7 +77,7 @@ class Pets(PWRESTHandler):
         Schema = PetSchema
 
         # Pagination
-        limit = 10
+        pagination = LimitOffsetPagination(10)
 
         # Avalable sort params
         sorting = ("id", {"default": "desc"}), "name"

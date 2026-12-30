@@ -16,8 +16,6 @@ from asgi_tools.response import CAST_RESPONSE
 from http_router.routes import DynamicRoute, Route
 from muffin import Response
 
-from . import LIMIT_PARAM, OFFSET_PARAM
-
 if TYPE_CHECKING:
     from muffin import Request
 
@@ -265,27 +263,8 @@ class OpenAPIMixin:
                 if meta.filters:
                     operations[method]["parameters"].append(meta.filters.openapi)
 
-                if meta.limit:
-                    operations[method]["parameters"].append(
-                        {
-                            "name": LIMIT_PARAM,
-                            "in": "query",
-                            "schema": {
-                                "type": "integer",
-                                "minimum": meta.limit_min,
-                                "maximum": meta.limit,
-                            },
-                            "description": "The number of items to return",
-                        },
-                    )
-                    operations[method]["parameters"].append(
-                        {
-                            "name": OFFSET_PARAM,
-                            "in": "query",
-                            "schema": {"type": "integer", "minimum": 0},
-                            "description": "The offset of items to return",
-                        },
-                    )
+                if meta.pagination is not None:
+                    operations[method]["parameters"].extend(meta.pagination.openapi)
 
             # Update from the method
             meth = getattr(cls, method, None)

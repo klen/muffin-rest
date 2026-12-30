@@ -80,7 +80,7 @@ The code is organized by responsibility, not by backend:
 - `muffin_rest/options.py`: `Meta` options and generated schemas
 - `muffin_rest/peewee/`, `sqlalchemy/`, `mongo/`: backend implementations
 
-A backend supplies `prepare_collection`, `prepare_resource`, `paginate`, `save`,
+A backend supplies `prepare_collection`, `prepare_resource`, `count`, `slice`, `save`,
 and `remove`, plus its own filter and sorter classes. If you add a backend,
 start from `RESTHandler` and implement those five methods.
 

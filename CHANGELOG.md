@@ -7,11 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Replace `Meta.limit`, `limit_min`, `limit_max` and `limit_total` with
+  `Meta.pagination = LimitOffsetPagination(limit=20, min_limit=1, max_limit=100, total=True)`.
+  Use `None` to disable pagination. Old settings raise an error at class definition.
+- Custom backends now implement `slice(collection, *, limit, offset)` and
+  `count(collection)` instead of `paginate`. Move parameter parsing and header
+  generation into the strategy. Set `total=False` to skip counting, including MongoDB aggregates.
+
 ### Added
 
 - `MultiFilter` for filters that parse a nested object and combine child filters; `filters` accepts the same entries as `Meta.filters`.
 - Python 3.15 support.
-- `limit_min` pagination option (default `1`). Set it to `0` to allow `limit=0` to return all rows.
+- Pluggable pagination with the `Pagination` protocol and `LimitOffsetPagination`.
 - Documentation guides in `docs/`: tutorial, handler lifecycle, backends, custom backend, querying, schemas, OpenAPI, errors, cookbook, API reference, and development.
 - MkDocs Material build (`make docs`, `make docs-serve`) and a GitHub Pages workflow.
 
@@ -30,7 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sorting applies fields in the order given in the `sort` parameter.
 - `schema_only` and `schema_exclude` accept comma-separated field names.
 - Filter `$in` and `$or/$and/$not/$nor` operators are corrected; SQLAlchemy and Peewee gained SQL logic operators.
-- Pagination clamps a negative `offset` to `0` and the `limit` to `[limit_min, limit_max]`.
+- Pagination clamps a negative `offset` to `0` and the `limit` to `[min_limit, max_limit]`.
 
 ### Changed
 

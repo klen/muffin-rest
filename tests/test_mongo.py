@@ -3,6 +3,7 @@ import pytest
 from bson import ObjectId
 from muffin_mongo import Plugin as Mongo
 
+from muffin_rest import LimitOffsetPagination
 from muffin_rest.filters import MultiFilter
 
 from .backend_contract import BackendContract
@@ -32,7 +33,7 @@ def ResourceEndpoint(api, resources):
     @api.route
     class ResourceHandler(MongoRESTHandler):
         class Meta:
-            limit = 10
+            pagination = LimitOffsetPagination(10)
             collection = resources
             filters = (
                 "active",
@@ -269,7 +270,7 @@ async def test_paginate_with_aggregate(api, apiclient, resources):
     class AggregatedHandler(MongoRESTHandler):
         class Meta:
             collection = resources
-            limit = 10
+            pagination = LimitOffsetPagination(10)
             filters = ("count",)
             aggregate = [{"$match": {"count": {"$gte": 2}}}]
 
@@ -283,6 +284,11 @@ async def test_paginate_with_aggregate(api, apiclient, resources):
     res = await apiclient.get("/api/aggregated", filters={"count": {"$gte": 5}})
     assert res.status_code == 200
     assert AggregatedHandler.meta.aggregate == [{"$match": {"count": {"$gte": 2}}}]
+
+    AggregatedHandler.meta.pagination = LimitOffsetPagination(2, total=False)
+    res = await apiclient.get("/api/aggregated")
+    assert len(await res.json()) == 2
+    assert "x-total" not in res.headers
 
 
 async def test_batch_ops(client, ResourceEndpoint, resources):

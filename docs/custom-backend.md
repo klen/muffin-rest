@@ -8,7 +8,7 @@ OpenAPI; `RESTHandler` already does those. A backend supplies five operations:
 | --------- | ------------------- |
 | `prepare_collection` | what is the base query for this request? |
 | `prepare_resource` | which record does `{id}` refer to? |
-| `paginate` | how do I take a page and count the total? |
+| `count`, `slice` | how do I take a page and count the total? |
 | `save` | how do I create or update a record? |
 | `remove` | how do I delete one record or a batch? |
 
@@ -74,9 +74,11 @@ class DictRESTHandler(RESTHandler):
             return {**resource, **data}
         return data
 
-    async def paginate(self, request, *, limit=0, offset=0):
-        total = len(self.collection) if self.meta.limit_total else None
-        return self.collection[offset : offset + limit], total
+    async def count(self, collection):
+        return len(collection)
+
+    async def slice(self, collection, *, limit, offset):
+        return collection[offset : offset + limit]
 
     async def save(self, request, resource, *, update=False):
         if not update:
@@ -103,7 +105,7 @@ Use it like any other handler:
 ```python
 import marshmallow as ma
 from muffin import Application
-from muffin_rest import API
+from muffin_rest import API, LimitOffsetPagination
 
 app = Application("memory")
 api = API(app, "/api")
@@ -121,7 +123,7 @@ class Items(DictRESTHandler):
         }
         filters = ("name", "count")
         sorting = ("name", ("count", {"default": "desc"}))
-        limit = 2
+        pagination = LimitOffsetPagination(2)
 ```
 
 `Items` gets `/items` and `/items/{id}`, filtering, sorting, pagination,
@@ -194,19 +196,9 @@ backend does this for values that cannot be converted to the key type.
 
 ## Pagination
 
-`paginate` is called only when `Meta.limit` is greater than zero. It receives the
-already filtered and sorted `self.collection` and returns `(page, total)`:
-
-```python
-async def paginate(self, request, *, limit=0, offset=0):
-    total = len(self.collection) if self.meta.limit_total else None
-    return self.collection[offset : offset + limit], total
-```
-
-Return `None` for the total when `limit_total = False`; `RESTBase` then omits
-the `x-total` header. For a real database, apply the limit and offset in the
-query and run a separate count query. If counting is expensive, respect
-`limit_total` and skip it.
+The built-in strategy passes the filtered and sorted collection to
+`slice`. Apply the limit and offset in the database query. Implement
+`count` for totals, or use `total=False` to skip that query.
 
 ## Saving
 
@@ -412,7 +404,8 @@ Cover at least these cases:
 | `base_property` | yes | the `Meta` key that makes a handler concrete |
 | `prepare_collection` | yes | return the backend query or list |
 | `prepare_resource` | yes | `None` for collection, `404` for missing |
-| `paginate` | yes | return page and total, or `None` |
+| `slice` | for limit/offset | return the page |
+| `count` | with totals | count all matching records |
 | `save` | yes | return the record to serialize |
 | `remove` | yes | detail record or batch ids |
 | `load` | when updates merge | merge existing record with validated data |

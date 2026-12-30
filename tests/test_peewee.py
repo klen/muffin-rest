@@ -9,6 +9,7 @@ from muffin_peewee import JSONLikeField
 from muffin_peewee import Plugin as Peewee
 from muffin_peewee.fields import StrEnumField
 
+from muffin_rest import LimitOffsetPagination
 from muffin_rest.filters import MultiFilter
 from muffin_rest.peewee import PWRESTHandler
 
@@ -70,7 +71,7 @@ async def endpoint_cls(api):
     class ResourceEndpoint(PWRESTHandler[Resource]):
         class Meta:
             filters = ("active", "name", "group_id", ("oid", {"field": "id"}), "count")
-            limit = 10
+            pagination = LimitOffsetPagination(10)
             model = Resource
             sorting = (("id", {"field": Resource.id, "default": "desc"}), "name", Resource.count)
             delete_recursive = True

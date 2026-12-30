@@ -8,10 +8,7 @@ in what `Meta` requires, how schemas are generated, and what a delete returns.
 | Option | Default | Meaning |
 | ------ | ------- | ------- |
 | `name` | table, collection, or class name | URL segment and OpenAPI tag |
-| `limit` | `0` | Default page size; `0` disables pagination |
-| `limit_min` | `1` | Smallest `limit`; `0` allows `limit=0` (all rows) |
-| `limit_max` | `limit` | Largest accepted `limit` |
-| `limit_total` | `True` | Count rows for the `x-total` header |
+| `pagination` | `None` | [Pagination strategy](querying.md#pagination) |
 | `filters` | `()` | Allowed `where` fields |
 | `sorting` | `()` | Allowed `sort` fields |
 | `Schema` | generated | Marshmallow schema |
@@ -23,9 +20,12 @@ in what `Meta` requires, how schemas are generated, and what a delete returns.
 `Meta` options are inherited. A subclass can override only what it needs:
 
 ```python
+from muffin_rest import LimitOffsetPagination
+
+
 class BaseResource(PWRESTHandler):
     class Meta:
-        limit = 20
+        pagination = LimitOffsetPagination(20)
         sorting = ("id", {"default": "desc"})
 
 
@@ -172,16 +172,15 @@ with `$and`, sorting is appended, and `to_list()` materializes the result.
 ### Aggregation
 
 `Meta.aggregate` is used for list requests when pagination is enabled
-(`Meta.limit > 0`). Pagination appends `$skip` and `$limit`, and the total count
+(`Meta.pagination` configured). Pagination appends `$skip` and `$limit`, and the total count
 is computed with a second pipeline. Request filters are merged into the first
 `$match` stage, or inserted at the front when there is none. The configured
 pipeline is not modified between requests.
 
-With `Meta.limit = 0`, list requests use a plain `find` and the pipeline is
+With `Meta.pagination = None`, list requests use a plain `find` and the pipeline is
 ignored.
 
-With an aggregation pipeline, the total is always counted; `limit_total` only
-controls the count for plain `find` queries.
+Use `total=False` to skip the count for both aggregation and plain queries.
 
 ### Mongo filters
 

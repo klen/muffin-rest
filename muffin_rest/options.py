@@ -11,6 +11,7 @@ from .sorting import Sorting
 
 if TYPE_CHECKING:
     from .handler import RESTBase
+    from .pagination import Pagination
 
 
 class RESTOptions:
@@ -22,17 +23,7 @@ class RESTOptions:
     # Pagination
     # ----------
 
-    # limit: Paginate results (set to zero for disable pagination)
-    limit: int = 0
-
-    # limit_max: Max limit for pagination
-    limit_max: int = 0
-
-    # limit_min: Min limit for pagination. Set to 0 to allow returning all rows.
-    limit_min: int = 1
-
-    # limit_total: Return total count of results
-    limit_total: bool = True
+    pagination: Pagination | None = None
 
     # Filters
     # -------
@@ -63,6 +54,8 @@ class RESTOptions:
         for base in reversed(cls.mro()):
             if hasattr(base, "Meta"):
                 for k, v in base.Meta.__dict__.items():
+                    if k in {"limit", "limit_min", "limit_max", "limit_total"}:
+                        raise ValueError(f"Meta.{k} was removed. Use Meta.pagination instead.")
                     if not k.startswith("_"):
                         setattr(self, k, v)
 
@@ -79,9 +72,6 @@ class RESTOptions:
                 (self.schema_base,),
                 dict(self.schema_fields, Meta=self.setup_schema_meta(cls)),
             )
-
-        if not self.limit_max:
-            self.limit_max = self.limit
 
     def setup_schema_meta(self, _: type[RESTBase]) -> type[Any]:
         """Generate meta for schemas."""

@@ -119,20 +119,12 @@ class SARESTHandler(RESTHandler[TVResource, TVCollection]):
         """Initialize Peeewee QuerySet for a binded to the resource model."""
         return self.meta.table.select()
 
-    async def paginate(
-        self,
-        request: Request,
-        *,
-        limit: int = 0,
-        offset: int = 0,
-    ) -> tuple[sa.sql.Select, int | None]:
-        """Paginate the collection."""
-        sqs = self.collection.order_by(None).subquery()
-        qs = sa.select(sa.func.count()).select_from(sqs)
-        total = None
-        if self.meta.limit_total:
-            total = await self.meta.database.fetch_val(qs)
-        return self.collection.offset(offset).limit(limit), total
+    async def count(self, collection: sa.sql.Select) -> int:
+        sqs = collection.order_by(None).subquery()
+        return await self.meta.database.fetch_val(sa.select(sa.func.count()).select_from(sqs))
+
+    async def slice(self, collection: sa.sql.Select, *, limit: int, offset: int) -> sa.sql.Select:
+        return collection.offset(offset).limit(limit)
 
     async def get(self, request: Request, *, resource: TVResource | None = None) -> Any:
         """Get resource or collection of resources."""

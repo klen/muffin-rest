@@ -206,25 +206,27 @@ Use `PWSort` or `MongoSort` for the other backends.
 
 ## Pagination
 
-Pagination is active only when `Meta.limit` is greater than zero:
+Enable pagination on a collection with a reusable strategy:
 
 ```python
+from muffin_rest import LimitOffsetPagination
+
+
 class Users(PWRESTHandler):
     class Meta:
         model = User
-        limit = 20        # default page size
-        limit_min = 1
-        limit_max = 100
-        limit_total = True
+        pagination = LimitOffsetPagination(limit=20, max_limit=100)
 ```
+
+The default page size is 20. The maximum defaults to the page size.
 
 ```
 GET /api/user?limit=50&offset=100
 ```
 
-Negative limits return `400`. A non-negative `limit` is clamped to `[limit_min, limit_max]` and `offset` to `>= 0`. Invalid
-numbers return `400`. A `limit` of `0` is clamped up to `limit_min`, so it
-returns one row by default. Set `limit_min = 0` to let `limit=0` return all
+Negative limits return `400`. A non-negative `limit` is clamped to `[min_limit, max_limit]` and `offset` to `>= 0`. Invalid
+numbers return `400`. A `limit` of `0` is clamped up to `min_limit`, so it
+returns one row by default. Set `min_limit = 0` to let `limit=0` return all
 rows.
 
 Responses carry:
@@ -233,14 +235,20 @@ Responses carry:
 | ------ | ------- |
 | `x-limit` | applied page size |
 | `x-offset` | applied offset |
-| `x-total` | total rows, unless `limit_total = False` |
+| `x-total` | total rows, unless `total=False` |
 
-With `limit_total = False`, the backend skips the count query and the `x-total`
+With `total=False`, the backend skips the count query and the `x-total`
 header. This is the usual choice for large tables where an exact count is
-expensive. Mongo aggregation pipelines always compute the count.
+expensive.
 
-Setting `Meta.limit = 0` disables pagination entirely: no count, no headers,
+Setting `Meta.pagination = None` disables pagination entirely: no count, no headers,
 and no `limit`/`offset` handling.
+
+A custom strategy implements the `Pagination` protocol. Its async
+`apply(handler, request, collection)` returns a page and a dictionary of
+response headers. Its `openapi` property returns a list of query parameter
+definitions. Keep request state local to `apply` because the handler class
+shares one strategy across requests.
 
 ## Field selection
 

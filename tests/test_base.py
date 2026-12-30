@@ -1,6 +1,7 @@
 import marshmallow as ma
 import pytest
 
+from muffin_rest import LimitOffsetPagination
 from muffin_rest.errors import APIError
 from muffin_rest.handler import RESTHandler
 from muffin_rest.limits import MemoryRateLimiter
@@ -107,7 +108,7 @@ async def test_handler(api, client):
 
     assert Simple.meta
     assert Simple.meta.name == "simple"
-    assert Simple.meta.limit == 0
+    assert Simple.meta.pagination is None
     assert Simple.meta.filters is not None
     assert isinstance(Simple.meta.filters, Filters)
     assert Simple.meta.sorting is not None
@@ -156,7 +157,7 @@ def source_endpoint(api, source):  # noqa: C901
         class Meta:
             name = "source"
             filters = ("val",)
-            limit = 10
+            pagination = LimitOffsetPagination(10)
             Schema = FakeSchema
 
         async def prepare_collection(self, _):
@@ -172,8 +173,11 @@ def source_endpoint(api, source):  # noqa: C901
             except (IndexError, ValueError) as exc:
                 raise APIError.NOT_FOUND("Resource not found") from exc
 
-        async def paginate(self, request, limit, offset):
-            return self.collection[offset : offset + limit], len(source)
+        async def count(self, collection):
+            return len(collection)
+
+        async def slice(self, collection, *, limit, offset):
+            return collection[offset : offset + limit]
 
         async def load(self, request, resource=None):
             data = await super().load(request, resource=resource)
@@ -279,16 +283,19 @@ async def test_pagination_clamps(api, apiclient):
     class Source(RESTHandler):
         class Meta:
             name = "source"
-            limit = 10
+            pagination = LimitOffsetPagination(10)
             Schema = FakeSchema
 
         async def prepare_collection(self, request):
             return source
 
-        async def paginate(self, request, *, limit=0, offset=0):
-            return source[offset : offset + limit], len(source)
+        async def count(self, collection):
+            return len(collection)
 
-    # limit=0 clamps up to limit_min (default 1)
+        async def slice(self, collection, *, limit, offset):
+            return collection[offset : offset + limit]
+
+    # limit=0 clamps up to min_limit (default 1)
     res = await apiclient.get("/api/source", limit=0)
     assert res.status_code == 200
     assert await res.json() == [0]
@@ -307,7 +314,7 @@ async def test_pagination_clamps(api, apiclient):
     assert await res.json() == {"error": True, "message": "Pagination params are invalid"}
 
 
-async def test_pagination_limit_min_zero(api, apiclient):
+async def test_pagination_min_limit_zero(api, apiclient):
     from muffin_rest import RESTHandler
 
     source = list(range(100))
@@ -316,17 +323,19 @@ async def test_pagination_limit_min_zero(api, apiclient):
     class AllSource(RESTHandler):
         class Meta:
             name = "allsource"
-            limit = 10
-            limit_min = 0
+            pagination = LimitOffsetPagination(10, min_limit=0)
             Schema = FakeSchema
 
         async def prepare_collection(self, request):
             return source
 
-        async def paginate(self, request, *, limit=0, offset=0):
-            return source[offset : offset + limit], len(source)
+        async def count(self, collection):
+            return len(collection)
 
-    # limit_min=0 allows limit=0 to return everything
+        async def slice(self, collection, *, limit, offset):
+            return collection[offset : offset + limit]
+
+    # min_limit=0 allows limit=0 to return everything
     res = await apiclient.get("/api/allsource", limit=0)
     assert res.status_code == 200
     json = await res.json()
@@ -505,3 +514,52 @@ async def test_filter_failure(source_endpoint, monkeypatch):
     request = SimpleNamespace(url=SimpleNamespace(query={"where": '{"val":1}'}))
     with pytest.raises(TypeError, match="broken filter"):
         await filters.apply(request, [])
+
+
+@pytest.mark.parametrize(
+    "options", [{"limit": 0}, {"min_limit": -1}, {"min_limit": 21}, {"max_limit": 19}]
+)
+def test_invalid_pagination_bounds(options):
+    with pytest.raises(ValueError, match="positive limit"):
+        LimitOffsetPagination(**options)
+
+
+def test_removed_pagination_settings():
+    with pytest.raises(ValueError, match=r"Meta\.pagination"):
+
+        class Legacy(RESTHandler):
+            class Meta:
+                limit = 10
+
+
+async def test_optional_count(apiclient, source_endpoint, monkeypatch):
+    async def unexpected_count(self, collection):
+        pytest.fail("total=False must skip count")
+
+    monkeypatch.setattr(source_endpoint, "count", unexpected_count)
+    source_endpoint.meta.pagination = LimitOffsetPagination(1, max_limit=2, total=False)
+    res = await apiclient.get("/api/source", limit=99)
+    assert await res.json() == [1, 2]
+    assert res.headers["x-limit"] == "2"
+    assert "x-total" not in res.headers
+
+
+async def test_custom_pagination(apiclient, source_endpoint):
+    class LastItem:
+        openapi = []
+
+        async def apply(self, handler, request, collection):
+            return collection[-1:], {"x-custom": "last"}
+
+    source_endpoint.meta.pagination = LastItem()
+    res = await apiclient.get("/api/source", filters={"val": {"<": 3}})
+    assert await res.json() == [2]
+    assert res.headers["x-custom"] == "last"
+    res = await apiclient.get("/api/source/0")
+    assert await res.json() == 1
+    assert "x-custom" not in res.headers
+
+    source_endpoint.meta.pagination = None
+    res = await apiclient.get("/api/source", limit=1)
+    assert await res.json() == [1, 2, 3]
+    assert "x-limit" not in res.headers

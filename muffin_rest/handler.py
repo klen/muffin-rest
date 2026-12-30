@@ -10,7 +10,7 @@ from http_router.types import TMethodsArg
 from muffin import Request
 from muffin.handler import Handler, HandlerMeta
 
-from muffin_rest import LIMIT_PARAM, OFFSET_PARAM, openapi
+from muffin_rest import openapi
 from muffin_rest.api import API
 from muffin_rest.errors import APIError
 from muffin_rest.filters import Filter
@@ -121,11 +121,8 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
 
         # Paginate the collection
         headers = None
-        if meta.limit:
-            limit, offset = self.paginate_prepare_params(request)
-            if limit and offset >= 0:
-                self.collection, total = await self.paginate(request, limit=limit, offset=offset)
-                headers = self.paginate_prepare_headers(limit, offset, total)
+        if meta.pagination is not None:
+            self.collection, headers = await meta.pagination.apply(self, request, self.collection)
 
         response = await method(request)
 
@@ -177,34 +174,12 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
 
     # Paginate
     # --------
-    def paginate_prepare_headers(
-        self, limit: int, offset: int, total: int | None = None
-    ) -> dict[str, int]:
-        """Prepare pagination headers."""
-        headers = {"x-limit": limit, "x-offset": offset}
-        if total is not None:
-            headers["x-total"] = total
-        return headers
+    async def count(self, collection: TVCollection) -> int:
+        """Count matching records before slicing."""
+        raise NotImplementedError
 
-    def paginate_prepare_params(self, request: Request) -> tuple[int, int]:
-        """Prepare pagination params."""
-        meta = self.meta
-        query = request.url.query
-        limit = query.get(LIMIT_PARAM) or meta.limit
-        try:
-            limit = int(limit)
-            offset = max(0, int(query.get(OFFSET_PARAM, 0)))
-        except ValueError as exc:
-            raise APIError.BAD_REQUEST("Pagination params are invalid") from exc
-        if limit < 0:
-            raise APIError.BAD_REQUEST("Pagination params are invalid")
-        return min(max(limit, meta.limit_min), meta.limit_max), offset
-
-    @abc.abstractmethod
-    async def paginate(
-        self, request: Request, *, limit: int = 0, offset: int = 0
-    ) -> tuple[Any, int | None]:
-        """Paginate the results."""
+    async def slice(self, collection: TVCollection, *, limit: int, offset: int) -> Any:
+        """Select a page from the sorted collection."""
         raise NotImplementedError
 
     # Manage data

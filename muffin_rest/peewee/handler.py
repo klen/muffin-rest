@@ -76,22 +76,15 @@ class PWRESTHandler(PeeweeOpenAPIMixin, RESTBase[TVResource, TVCollection]):
 
         return cast("TVResource", resource)
 
-    async def paginate(
-        self, request: Request, *, limit: int = 0, offset: int = 0
-    ) -> tuple[Any, int | None]:
-        """Paginate the collection."""
-        if self.meta.limit_total:
-            cqs = self.collection.order_by()
-            if cqs._group_by:  # type: ignore[misc]
-                cqs._returning = cqs._group_by  # type: ignore[misc]
-                cqs._having = None  # type: ignore[misc]
+    async def count(self, collection: TVCollection) -> int:
+        cqs = collection.order_by()
+        if cqs._group_by:  # type: ignore[misc]
+            cqs._returning = cqs._group_by  # type: ignore[misc]
+            cqs._having = None  # type: ignore[misc]
+        return await self.meta.manager.count(cqs)
 
-            count = await self.meta.manager.count(cqs)
-
-        else:
-            count = None
-
-        return self.collection.offset(offset).limit(limit), count
+    async def slice(self, collection: TVCollection, *, limit: int, offset: int) -> TVCollection:
+        return collection.offset(offset).limit(limit)
 
     async def get(self, request: Request, *, resource: TVResource | None = None) -> Any:
         """Get resource or collection of resources."""
