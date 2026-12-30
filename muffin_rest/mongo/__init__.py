@@ -13,6 +13,7 @@ from muffin_rest.mongo.filters import MongoFilters
 from muffin_rest.mongo.schema import MongoSchema
 from muffin_rest.mongo.sorting import MongoSorting
 from muffin_rest.mongo.utils import MongoChain
+from muffin_rest.pagination import CursorPagination
 
 from .types import TVCollection, TVResource
 
@@ -45,6 +46,8 @@ class MongoRESTOptions(RESTOptions):
         self.name = getattr(self, "name", self.collection.name.lower())
         self.name = self.name or self.collection.name.lower()
         super().setup(cls)
+        if isinstance(self.pagination, CursorPagination):
+            self.pagination.validate(self.collection_id, self.Schema)
 
 
 class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):

@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Generic, cast
 
+import peewee as pw
 from marshmallow_peewee import ModelSchema
 from marshmallow_peewee.types import TVModel
 
 from muffin_rest.options import RESTOptions
+from muffin_rest.pagination import CursorPagination
 
 if TYPE_CHECKING:
-    import peewee as pw
     from peewee_aio import Manager
 
     from muffin_rest.handler import RESTBase
@@ -53,6 +54,10 @@ class PWRESTOptions(RESTOptions, Generic[TVModel]):
         self.manager = manager
 
         super().setup(cls)
+        if isinstance(self.pagination, CursorPagination):
+            if isinstance(self.model_pk, pw.CompositeKey) or not self.model_pk:
+                raise ValueError("CursorPagination requires a single primary key")
+            self.pagination.validate(self.model_pk.name, self.Schema, meta.fields)
 
     def setup_schema_meta(self, _: type[RESTBase]) -> type[Any]:
         """Prepare a schema."""

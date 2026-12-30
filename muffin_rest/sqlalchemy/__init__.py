@@ -11,7 +11,7 @@ from marshmallow_sqlalchemy import SQLAlchemyAutoSchema as BaseSQLAlchemyAutoSch
 
 from muffin_rest.errors import APIError
 from muffin_rest.handler import RESTHandler, RESTOptions
-from muffin_rest.pagination import seek_query
+from muffin_rest.pagination import CursorPagination, seek_query
 from muffin_rest.sqlalchemy.filters import SAFilters
 from muffin_rest.sqlalchemy.sorting import SASorting
 
@@ -92,6 +92,8 @@ class SARESTOptions(RESTOptions):
         self.table_pk = getattr(self, "table_pk", None) or self.table.c.id  # pyrefly: ignore[read-only]
 
         super().setup(cls)
+        if isinstance(self.pagination, CursorPagination):
+            self.pagination.validate(self.table_pk.key, self.Schema, self.table.c.keys())
 
     def setup_schema_meta(self, _: type[RESTBase]) -> type[Any]:
         """Prepare a schema."""

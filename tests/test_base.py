@@ -1,7 +1,10 @@
+import base64
+import json
+
 import marshmallow as ma
 import pytest
 
-from muffin_rest import LimitOffsetPage, LimitOffsetPagination, Page
+from muffin_rest import CursorPage, LimitOffsetPage, LimitOffsetPagination, Page
 from muffin_rest.errors import APIError
 from muffin_rest.handler import RESTHandler
 from muffin_rest.limits import MemoryRateLimiter
@@ -607,3 +610,12 @@ async def test_page_is_request_local(apiclient, source_endpoint, monkeypatch):
     await apiclient.get("/api/source", limit=2)
     await apiclient.get("/api/source/0")
     assert pages == [LimitOffsetPage(1, 1, 3), LimitOffsetPage(2, 0, 3), None]
+
+
+@pytest.mark.parametrize("value", [[], {}, None])
+def test_cursor_rejects_non_scalar_before_deserialization(value):
+    page = CursorPage(1, None, ("id",), {"id": ma.fields.Raw(allow_none=True)})
+    token = base64.urlsafe_b64encode(json.dumps([None, value]).encode()).decode()
+    with pytest.raises(APIError) as exc:
+        page.decode(token)
+    assert exc.value.status_code == 400

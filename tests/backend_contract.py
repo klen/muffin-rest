@@ -1,5 +1,8 @@
 """HTTP behavior shared by all storage adapters."""
 
+import base64
+import json
+
 import pytest
 
 from muffin_rest import CursorPagination
@@ -100,9 +103,24 @@ class BackendContract:
         rows.extend(await last.json())
         assert [r[self.id_field] for r in rows] == [r[self.id_field] for r in expected]
 
+    async def test_cursor_unknown_ordering(self, request):
+        endpoint = request.getfixturevalue(self.endpoint_fixture)
+        with pytest.raises(ValueError, match="missing"):
+
+            class InvalidCursor(endpoint):
+                class Meta:
+                    pagination = CursorPagination(ordering="-missing")
+
     async def test_cursor_params(self, apiclient, request):
         endpoint = request.getfixturevalue(self.endpoint_fixture)
         endpoint.meta.pagination = CursorPagination(limit=2)
+        key = "0" * 24 if self.id_field == "_id" else 1
+        for payload in (["-id", key], [None], [None, key, key], [None, []], [None, {}]):
+            token = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+            res = await apiclient.get(self.path, query={"cursor": token})
+            assert res.status_code == 400
+            assert (await res.json())["message"] == "Invalid cursor"
+
         for query in ({"cursor": "!"}, {"cursor": "e30"}, {"sort": "-name"}, {"offset": "1"}):
             res = await apiclient.get(self.path, query=query)
             assert res.status_code == 400

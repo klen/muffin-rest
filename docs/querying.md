@@ -272,8 +272,9 @@ Invalid cursors, `sort` and `offset` return HTTP 400.
 The default order is the primary key ascending. Prefix a field with `-`
 for descending order. Ties use the single primary key in the same direction.
 Use stable, non-null fields with an index covering the ordering and key.
-Both fields must be available in the schema and round-trip as scalar JSON
-values. MongoDB pipelines must preserve these fields. Cursor values are
+Both fields must be available in the dump schema and round-trip as scalar
+JSON values. Built-in backends validate the configuration when the handler
+class is defined. Peewee composite primary keys require limit/offset pagination. MongoDB pipelines must preserve these fields. Cursor values are
 readable and unsigned. Use only fields clients may see and apply authorization
 and filters on every request. Pages do not represent a frozen snapshot.
 

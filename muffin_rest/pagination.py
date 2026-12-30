@@ -14,7 +14,7 @@ import marshmallow as ma
 from .errors import APIError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, MutableMapping
+    from collections.abc import Container, Iterable, MutableMapping
 
     from muffin import Request
 
@@ -214,12 +214,10 @@ class CursorPagination:
         if "sort" in query or "offset" in query:
             raise APIError.BAD_REQUEST("Cursor pagination does not accept sort or offset")
         limit = _page_size(request, self.limit, 1, self.max_limit or self.limit)
-        keys = self.keys(handler)
+        keys = self.keys(handler.cursor_key)
         order = self.ordering or handler.cursor_key
         token = query.get("cursor")
         fields = handler.meta.Schema().dump_fields
-        if not all(key in fields for key in keys):
-            raise ValueError(f"Cursor fields must be available in the schema: {keys}")
         page = CursorPage(limit, self.ordering, keys, fields)
         position = page.decode(token) if token is not None else None
         query = await handler.cursor_page(
@@ -227,8 +225,18 @@ class CursorPagination:
         )
         return query, page
 
-    def keys(self, handler: RESTBase) -> tuple[str, ...]:
-        pk = handler.cursor_key
+    def validate(
+        self, pk: str, schema: type[ma.Schema], columns: Container[str] | None = None
+    ) -> None:
+        """Check storage and schema fields when the handler class is created."""
+        fields = schema().dump_fields
+        for key in self.keys(pk):
+            if columns is not None and key not in columns:
+                raise ValueError(f"Unknown cursor column: {key!r}")
+            if key not in fields:
+                raise ValueError(f"Cursor field {key!r} is missing from the dump schema")
+
+    def keys(self, pk: str) -> tuple[str, ...]:
         name = (self.ordering or pk).removeprefix("-")
         return (pk,) if name == pk else (name, pk)
 
