@@ -92,11 +92,15 @@ class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):
             return None
 
         try:
-            return await self.collection.find_one(
+            resource = await self.collection.find_one(
                 {self.meta.collection_id: bson.ObjectId(key)},
             )
         except InvalidId as exc:
             raise APIError.NOT_FOUND() from exc
+
+        if resource is None:
+            raise APIError.NOT_FOUND()
+        return resource
 
     async def save(
         self, request: Request, resource: TVResource, *, update: bool = False

@@ -5,6 +5,8 @@ from muffin_mongo import Plugin as Mongo
 
 from muffin_rest.filters import MultiFilter
 
+from .backend_contract import BackendContract
+
 
 @pytest.fixture(scope="module")
 def aiolib():
@@ -313,3 +315,9 @@ async def test_openapi(client, ResourceEndpoint):
     assert res.status_code == 200
     json = await res.json()
     assert json
+
+
+@pytest.mark.usefixtures("ResourceEndpoint")
+class TestBackendContract(BackendContract):
+    path = "/api/resources"
+    id_field = "_id"
