@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Callable, ClassVar, Iterable, Mapping
 import marshmallow as ma
 from asgi_tools._compat import json_loads
 
+from .errors import APIError
 from .utils import Mutate, Mutator
 
 if TYPE_CHECKING:
@@ -103,6 +104,17 @@ class Filter(Mutate):
         value = data.get(self.name, ma.missing)
         return tuple(self._parse(value))
 
+    def validate_operators(self, value: Any) -> None:
+        """Reject unknown operators, including those nested in logical expressions."""
+        if not isinstance(value, dict):
+            return
+        if not value or value.keys() - self.operators.keys():
+            raise APIError.BAD_REQUEST("Invalid filter operator", field=self.name)
+        for op, items in value.items():
+            if op in self.logic_ops and isinstance(items, list):
+                for item in items:
+                    self.validate_operators(item)
+
     def _parse(self, value: Any) -> Iterable[TFilterValue]:
         deserialize = self.schema_field.deserialize
         if isinstance(value, dict):
@@ -110,6 +122,9 @@ class Filter(Mutate):
                 operator = self.operators.get(op)
                 if operator is None:
                     continue
+
+                if (op in self.list_ops or op in self.logic_ops) and not isinstance(val, list):
+                    raise ma.ValidationError("Expected an array")
 
                 if op in self.list_ops:
                     yield operator, [deserialize(v) for v in val]
@@ -180,25 +195,53 @@ class Filters(Mutator[Filter]):
     ) -> tuple[Any, dict[str, Any]]:
         """Filter the given collection."""
         raw_data = request.url.query.get(FILTERS_PARAM)
+        if raw_data is None:
+            return collection, {}
+
+        strict = self.handler.meta.filters_strict
+        try:
+            data = json_loads(raw_data)
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            if strict:
+                raise APIError.BAD_REQUEST("Expected a JSON object in where")
+            if self.handler._api is not None:
+                self.handler._api.logger.warning("Invalid where parameter")
+            return collection, {}
+
+        if strict:
+            self.validate_fields(data, self.mutations)
+
         filters = {}
-        if raw_data is not None:
-            try:
-                data = json_loads(raw_data)
-                assert isinstance(data, dict)
-
-                mutations = self.mutations
-                for name in mutations:
-                    if name in data:
-                        f = mutations[name]
-                        ops, collection = await f.apply(collection, data=data, **ctx)
-                        filters[name] = ops
-
-            except (ValueError, TypeError, AssertionError):
-                api = self.handler._api
-                assert api is not None
-                api.logger.warning("Invalid filters data: %s", request.url)
+        for name, flt in self.mutations.items():
+            if name in data:
+                ops, collection = await flt.apply(collection, data=data, **ctx)
+                if strict:
+                    self.validate_result(flt, ops, data[name])
+                filters[name] = ops
 
         return collection, filters
+
+    @staticmethod
+    def validate_result(flt: Filter, ops: Any, value: Any) -> None:
+        """MultiFilter can skip individual invalid fields."""
+        if not ops or (isinstance(flt, MultiFilter) and ops.keys() != value.keys()):
+            raise APIError.BAD_REQUEST("Invalid filter value", field=flt.name)
+
+    @staticmethod
+    def validate_fields(data: dict, fields: Mapping[str, Filter]) -> None:
+        """Check field names and operators before applying strict filters."""
+        for name, value in data.items():
+            flt = fields.get(name)
+            if flt is None:
+                raise APIError.BAD_REQUEST("Unknown filter", field=name)
+            if isinstance(flt, MultiFilter):
+                if not isinstance(value, dict):
+                    raise APIError.BAD_REQUEST("Invalid filter value", field=name)
+                Filters.validate_fields(value, flt.filters)
+            else:
+                flt.validate_operators(value)
 
     def convert(self, obj: Any, **meta: Any) -> Filter | None:
         """Convert params to filters."""

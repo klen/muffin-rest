@@ -79,7 +79,7 @@ class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):
 
     async def get(self, request: Request, *, resource: TVResource | None = None) -> Any:
         """Get resource or collection of resources."""
-        if resource:
+        if resource is not None:
             return await self.dump(request, resource)
 
         docs = await self.collection.to_list(None)
@@ -117,7 +117,9 @@ class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):
         """Remove the given resource(s)."""
         meta = self.meta
         oids = (
-            [resource[meta.collection_id]] if resource else cast("list[str]", await request.data())
+            [resource[meta.collection_id]]
+            if resource is not None
+            else cast("list[str]", await request.data())
         )
         if not oids:
             raise APIError.NOT_FOUND()

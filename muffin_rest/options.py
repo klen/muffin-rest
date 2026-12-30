@@ -38,6 +38,7 @@ class RESTOptions:
     # -------
 
     # Base class for filters
+    filters_strict: bool = False
     filters: Filters
     filters_cls: type[Filters] = Filters
 

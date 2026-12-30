@@ -293,6 +293,9 @@ async def test_pagination_clamps(api, apiclient):
     assert res.status_code == 200
     assert await res.json() == [0]
 
+    res = await apiclient.get("/api/source", limit=-5)
+    assert res.status_code == 400
+
     # negative offset clamps to 0
     res = await apiclient.get("/api/source", offset=-5)
     assert res.status_code == 200
@@ -482,3 +485,49 @@ async def test_rate_limit(api, client, aiolib):
 
     res = await client.get("/api/simple")
     assert res.status_code == 429
+
+
+@pytest.mark.parametrize("value", [{}, 0, False])
+async def test_falsy_detail(apiclient, source_endpoint, source, value):
+    source[0] = value
+    res = await apiclient.get("/api/source/0")
+    assert await res.json() == value
+
+
+@pytest.mark.parametrize(
+    "where", ["{", "[]", '{"other":1}', '{"val":{"$in":1}}', '{"val":{"$or":[{"bad":2}]}}']
+)
+async def test_filter_modes(apiclient, source_endpoint, source, where):
+    res = await apiclient.get("/api/source", query={"where": where})
+    assert res.status_code == 200
+    source_endpoint.meta.filters_strict = True
+    res = await apiclient.get("/api/source", query={"where": where})
+    assert res.status_code == 400
+    assert (await res.json())["error"] is True
+
+
+async def test_filter_failure(source_endpoint, monkeypatch):
+    from types import SimpleNamespace
+
+    async def broken(*args, **kwargs):
+        raise TypeError("broken filter")
+
+    filters = source_endpoint.meta.filters
+    monkeypatch.setattr(filters.mutations["val"], "filter", broken)
+    request = SimpleNamespace(url=SimpleNamespace(query={"where": '{"val":1}'}))
+    with pytest.raises(TypeError, match="broken filter"):
+        await filters.apply(request, [])
+
+
+async def test_strict_multi_filter(apiclient, source_endpoint):
+    from muffin_rest.filters import Filter, Filters, MultiFilter
+
+    field = Filter("val", schema_field=ma.fields.Integer())
+    group = MultiFilter("q", filters=(field, "other"))
+    source_endpoint.meta.filters = Filters(source_endpoint, (group,))
+    source_endpoint.meta.filters_strict = True
+    res = await apiclient.get("/api/source", filters={"q": {"val": "bad", "other": 1}})
+    assert res.status_code == 400
+    res = await apiclient.get("/api/source", filters={"q": {"val": "2"}})
+    assert res.status_code == 200
+    assert await res.json() == [2]

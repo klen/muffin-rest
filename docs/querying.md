@@ -102,8 +102,10 @@ A bad filter does not fail the request:
 - a value that fails schema validation skips that one filter; the rest still
   apply
 
-This keeps exploratory queries from turning into `400`s. Validate the values
-you care about in a custom filter if you need strict behavior.
+Set `Meta.filters_strict = True` to return HTTP 400 for malformed JSON,
+non-object queries, unknown fields or operators, and invalid filter values.
+List and logical operators expect JSON arrays. Exceptions raised by custom
+filter implementations propagate in both modes.
 
 ### Custom filters
 
@@ -222,7 +224,7 @@ class Users(PWRESTHandler):
 GET /api/user?limit=50&offset=100
 ```
 
-`limit` is clamped to `[limit_min, limit_max]` and `offset` to `>= 0`. Invalid
+Negative limits return `400`. A non-negative `limit` is clamped to `[limit_min, limit_max]` and `offset` to `>= 0`. Invalid
 numbers return `400`. A `limit` of `0` is clamped up to `limit_min`, so it
 returns one row by default. Set `limit_min = 0` to let `limit=0` return all
 rows.
