@@ -139,3 +139,38 @@ def test_removed_schema_option():
             class Meta:
                 name = "legacy"
                 Schema = Native
+
+
+@pytest.mark.parametrize("model", [Native, Entry, EntryModel])
+async def test_resource_hook(api, apiclient, model):
+    calls = []
+    existing = {"name": "old", "count": 7}
+
+    @api.route
+    class Records(RESTHandler):
+        class Meta:
+            name = "records"
+            schema = model
+
+        async def prepare_collection(self, request):
+            return []
+
+        async def prepare_resource(self, request):
+            if request["path_params"].get("id"):
+                return existing
+
+        def make_resource(self, data, resource=None):
+            calls.append((data["count"], resource))
+            return super().make_resource(data, resource)
+
+        async def save(self, request, resource, *, update=False):
+            return resource
+
+    path = "/api/records"
+    one = await apiclient.post(path, json={"name": "a", "count": "1"})
+    assert one.status_code == 200
+    batch = await apiclient.post(path, json=[{"name": "b", "count": 2}, {"name": "c", "count": 3}])
+    assert batch.status_code == 200
+    changed = await apiclient.put(path + "/1", json={"count": "4"})
+    assert (await changed.json())["name"] == "old"
+    assert calls == [(1, None), (2, None), (3, None), (4, existing)]

@@ -159,7 +159,7 @@ class Meta:
     }
 ```
 
-`MongoSchema` merges validated data into the loaded document on update, which is
+`make_resource` merges validated data into the loaded document on update, which is
 why `PUT` behaves as a partial update.
 
 Detail ids are parsed with `bson.ObjectId`. An invalid id returns `404`. Delete

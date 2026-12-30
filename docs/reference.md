@@ -105,7 +105,7 @@ Serialization methods:
 
 ```python
 def get_serializer(self, request, *, resource=None, **options) -> Serializer
-def make_resource(self, data, resource=None) -> resource
+def make_resource(self, data: dict | resource, resource=None) -> resource
 async def load_data(self, request) -> dict | list
 async def load(self, request, resource=None, **options) -> Any
 async def dump(self, request, data, *, many=False) -> dict | list

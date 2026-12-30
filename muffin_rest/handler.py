@@ -257,15 +257,17 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
             values = serializer.load(data, many=many, instance=resource)
         except ma.ValidationError as exc:
             raise APIError.BAD_REQUEST("Bad request data", errors=exc.messages) from exc
-        if serializer.loads_resource:
-            return values
         if many:
             return [self.make_resource(item) for item in values]
         return self.make_resource(values, resource)
 
-    def make_resource(self, data: dict, resource: TVResource | None = None) -> TVResource:
+    def make_resource(
+        self, data: dict | TVResource, resource: TVResource | None = None
+    ) -> TVResource:
         """Adapt validated Python values to a backend resource."""
-        return cast("TVResource", data if resource is None else {**cast("dict", resource), **data})
+        if isinstance(resource, dict) and isinstance(data, dict):
+            return cast("TVResource", {**resource, **data})
+        return cast("TVResource", data)
 
     @overload
     async def dump(  # type: ignore[misc]

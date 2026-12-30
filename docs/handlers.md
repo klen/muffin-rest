@@ -158,9 +158,9 @@ async def dump(self, request, data, *, many=False) -> dict | list
 
 `get_serializer` applies `schema_only` and `schema_exclude` from the query string
 to the configured adapter. `load_data` turns invalid JSON into a `400`.
-`load` validates the body and passes the current resource on update. For
-Pydantic and Mashumaro, `make_resource` converts each validated dictionary
-to the backend's record type. `dump` applies the same field selection.
+`load` validates the body and passes the current resource on update. Every
+serializer passes each validated item through `make_resource` before saving.
+`dump` applies the same field selection.
 
 ### Persistence
 

@@ -58,15 +58,6 @@ class SQLAlchemyAutoSchema(BaseSQLAlchemyAutoSchema):
 
         return data
 
-    @ma.post_load
-    def make_instance(self, data: Any, **kwargs: Any) -> Any:
-        """Update a table instance."""
-        if self.instance is not None:
-            instance = dict(self.instance)
-            instance.update(data)
-            return instance
-        return super().make_instance(data, **kwargs)
-
 
 class SARESTOptions(RESTOptions):
     """Support SQLAlchemy Core."""

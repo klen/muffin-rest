@@ -4,7 +4,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import marshmallow as ma
-from marshmallow_peewee import DefaultConverter
+from marshmallow_peewee import DefaultConverter, ModelSchema
 from muffin_peewee.fields import IntEnumField, StrEnumField, URLField
 
 from muffin_rest.peewee.utils import composite_key_to_id
@@ -22,6 +22,14 @@ def build_field(field: Any, opts: Any, **params: Any) -> EnumField:
 
 
 DefaultConverter.register(URLField, ma.fields.Url)
+
+
+class PWModelSchema(ModelSchema):
+    """Use Peewee field generation and leave resource construction to the handler."""
+
+    @ma.post_load
+    def make_instance(self, data: dict[str, Any], **_: Any) -> dict[str, Any]:
+        return data
 
 
 class CompositePKField(ma.fields.Field):

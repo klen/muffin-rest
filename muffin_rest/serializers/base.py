@@ -16,7 +16,6 @@ if TYPE_CHECKING:
 class Serializer(ABC):
     """Reusable schema adapter. Request-specific options belong to bind()."""
 
-    loads_resource = False
     fields: dict[str, Any]
     dump_fields: dict[str, Any]
 

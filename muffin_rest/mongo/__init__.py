@@ -139,7 +139,8 @@ class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):
         return resource
 
     def make_resource(self, data: dict, resource: TVResource | None = None) -> TVResource:
-        data.pop("id", None)
+        if isinstance(self.meta.serializer, ModelSerializer):
+            data.pop("id", None)
         data.pop(self.meta.collection_id, None)
         return super().make_resource(data, resource)
 

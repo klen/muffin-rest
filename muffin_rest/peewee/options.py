@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Generic, cast
 
 import peewee as pw
-from marshmallow_peewee import ModelSchema
 from marshmallow_peewee.types import TVModel
 
 from muffin_rest.options import RESTOptions
@@ -15,6 +14,7 @@ if TYPE_CHECKING:
     from muffin_rest.handler import RESTBase
 
 from .filters import PWFilters
+from .schemas import PWModelSchema
 from .sorting import PWSorting
 
 
@@ -28,7 +28,7 @@ class PWRESTOptions(RESTOptions, Generic[TVModel]):
     sorting_cls = PWSorting
 
     # Schema auto generation params
-    schema_base = ModelSchema
+    schema_base = PWModelSchema
 
     base_property: str = "model"
 

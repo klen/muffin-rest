@@ -77,9 +77,10 @@ assert public == {"name": "Ada"}
 `handler.meta.serializer` holds the adapter for the handler class.
 `handler.get_serializer(request)` binds field selection to the current request.
 Adapters expose `load`, `dump`, `fields`, `dump_fields` and `json_schema()`.
-For custom backends, override `make_resource(data, resource=None)` to turn
-validated Python dictionaries into native records. Marshmallow retains its
-own load hooks and can return ORM instances directly.
+All adapters pass their loaded values through `make_resource(data, resource=None)`
+once per item. The generated schemas return dictionaries. If a custom
+Marshmallow `post_load` returns a model instance, the hook receives that
+instance instead.
 
 ## The generated schema
 
@@ -277,6 +278,6 @@ automatically.
 ## Backend notes
 
 Peewee schemas can return model instances from `post_load`, which is useful for
-creating related records. SQLAlchemy and Mongo schemas merge the loaded data
+creating related records. SQLAlchemy and Mongo handlers merge the loaded data
 into the existing row or document on update. See [Backends](backends.md) for
 the exact behavior.
