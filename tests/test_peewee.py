@@ -12,6 +12,8 @@ from muffin_peewee.fields import StrEnumField
 from muffin_rest.filters import MultiFilter
 from muffin_rest.peewee import PWRESTHandler
 
+from .backend_contract import BackendContract
+
 
 @pytest.fixture(scope="module")
 def aiolib():
@@ -558,3 +560,8 @@ def test_composite_pk_field():
     schema = CompositeSchema()
     dumped = cast("dict[str, str]", schema.dump(CompositePKSchemaModel(tenant="acme", seq=7)))
     assert dumped["id"] == f"acme{SEPARATOR}7"
+
+
+@pytest.mark.usefixtures("endpoint_cls")
+class TestBackendContract(BackendContract):
+    pass

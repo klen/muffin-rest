@@ -4,6 +4,8 @@ from muffin_databases import Plugin as DB
 
 from muffin_rest.filters import MultiFilter
 
+from .backend_contract import BackendContract
+
 
 @pytest.fixture(scope="module")
 def aiolib():
@@ -331,3 +333,8 @@ async def test_openapi(client, ResourceEndpoint):
     assert res.status_code == 200
     json = await res.json()
     assert json
+
+
+@pytest.mark.usefixtures("ResourceEndpoint")
+class TestBackendContract(BackendContract):
+    pass
