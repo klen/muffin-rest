@@ -214,7 +214,7 @@ class Filters(Mutator[Filter]):
         field = meta.pop("field", None) or obj
         schema_field = meta.pop("schema_field", None)
         if schema_field is None and field:
-            schema_field = self.handler.meta.Schema._declared_fields.get(field)
+            schema_field = self.handler.meta.serializer.fields.get(field)
         return self.MUTATE_CLASS(obj, field=field, schema_field=schema_field, **meta)
 
     def convert_multi(self, multi: MultiFilter) -> MultiFilter:

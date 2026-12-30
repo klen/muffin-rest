@@ -343,15 +343,10 @@ class ClientOptions(RESTOptions):
         })
 ```
 
-Override `get_schema` when the schema needs the loaded record for updates:
-
-```python
-def get_schema(self, request, *, resource=None, **options):
-    return super().get_schema(request, resource=resource, instance=resource, **options)
-```
-
-The Peewee, SQLAlchemy, and Mongo handlers do this. If your `load` merges the
-record itself, you do not need it.
+For explicit Pydantic models and dataclasses, override `make_resource` to
+construct your backend's record from validated fields. The default merges
+changes into a dictionary on update. Marshmallow schemas can still return
+records from their own load hooks.
 
 If you subclass `RESTBase` instead of `RESTHandler`, add the OpenAPI mixin
 explicitly:

@@ -7,6 +7,8 @@ import pytest
 
 from muffin_rest import CursorPagination
 
+from .models import Entry, EntryModel
+
 
 class BackendContract:
     """Subclasses register their existing endpoint fixture with pytest.usefixtures."""
@@ -146,3 +148,38 @@ class BackendContract:
         last = await apiclient.get(self.path, query={"cursor": first.headers["x-next-cursor"]})
         assert [row["name"] for row in await last.json()] == ["b"]
         assert "x-next-cursor" not in last.headers
+
+    @pytest.mark.parametrize("schema", [Entry, EntryModel])
+    async def test_model_serializer(self, request, api, apiclient, schema):
+        endpoint = request.getfixturevalue(self.endpoint_fixture)
+
+        @api.route
+        class TypedEndpoint(endpoint):
+            class Meta:
+                name = "typed"
+                Schema = schema
+                filters = ("count",)
+                pagination = CursorPagination(ordering="count", limit=1)
+
+        path = "/api/typed"
+        invalid = await apiclient.post(path, json={"name": "bad", "count": "invalid"})
+        assert invalid.status_code == 400
+        assert "count" in (await invalid.json())["errors"]
+        res = await apiclient.post(
+            path, json=[{"name": "b", "count": 2}, {"name": "a", "count": "1"}]
+        )
+        assert res.status_code == 200
+        records = await res.json()
+        assert records[0]["id"] is not None
+        first = await apiclient.get(path, query={"schema_only": "name"})
+        assert await first.json() == [{"name": "a"}]
+        last = await apiclient.get(path, query={"cursor": first.headers["x-next-cursor"]})
+        assert await last.json() == [records[0]]
+        filtered = await apiclient.get(path, filters={"count": "2"})
+        assert await filtered.json() == [records[0]]
+        detail = f"{path}/{records[0]['id']}"
+        upd = await apiclient.put(detail, json={"name": "new"})
+        assert upd.status_code == 200
+        assert await upd.json() == {**records[0], "name": "new"}
+        res = await apiclient.get(detail)
+        assert await res.json() == await upd.json()

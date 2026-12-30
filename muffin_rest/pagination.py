@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from muffin import Request
 
     from .handler import RESTBase
+    from .serializers import Serializer
 
 
 @dataclass
@@ -217,7 +218,7 @@ class CursorPagination:
         keys = self.keys(handler.cursor_key)
         order = self.ordering or handler.cursor_key
         token = query.get("cursor")
-        fields = handler.meta.Schema().dump_fields
+        fields = handler.meta.serializer.dump_fields
         page = CursorPage(limit, self.ordering, keys, fields)
         position = page.decode(token) if token is not None else None
         query = await handler.cursor_page(
@@ -226,10 +227,10 @@ class CursorPagination:
         return query, page
 
     def validate(
-        self, pk: str, schema: type[ma.Schema], columns: Container[str] | None = None
+        self, pk: str, serializer: Serializer, columns: Container[str] | None = None
     ) -> None:
         """Check storage and schema fields when the handler class is created."""
-        fields = schema().dump_fields
+        fields = serializer.dump_fields
         for key in self.keys(pk):
             if columns is not None and key not in columns:
                 raise ValueError(f"Unknown cursor column: {key!r}")

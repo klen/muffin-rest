@@ -86,6 +86,6 @@ class SAFilters(Filters):
 
         schema_field = meta.pop("schema_field", None)
         if schema_field is None and field is not None:
-            schema_field = handler.meta.Schema._declared_fields.get(field.name)
+            schema_field = handler.meta.serializer.fields.get(field.name)
 
         return self.MUTATE_CLASS(name, field=field, schema_field=schema_field, **meta)

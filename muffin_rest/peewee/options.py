@@ -27,8 +27,6 @@ class PWRESTOptions(RESTOptions, Generic[TVModel]):
     # Base sorting class
     sorting_cls = PWSorting
 
-    Schema: type[ModelSchema]  # type: ignore[override]
-
     # Schema auto generation params
     schema_base = ModelSchema
 
@@ -57,7 +55,7 @@ class PWRESTOptions(RESTOptions, Generic[TVModel]):
         if isinstance(self.pagination, CursorPagination):
             if isinstance(self.model_pk, pw.CompositeKey) or not self.model_pk:
                 raise ValueError("CursorPagination requires a single primary key")
-            self.pagination.validate(self.model_pk.name, self.Schema, meta.fields)
+            self.pagination.validate(self.model_pk.name, self.serializer, meta.fields)
 
     def setup_schema_meta(self, _: type[RESTBase]) -> type[Any]:
         """Prepare a schema."""

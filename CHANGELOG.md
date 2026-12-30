@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- Replace handler overrides of `get_schema` with `get_serializer`. This hook returns
+  a bound serializer adapter. Existing `Meta.Schema` declarations continue to work.
+
 - Replace `Meta.limit`, `limit_min`, `limit_max` and `limit_total` with
   `Meta.pagination = LimitOffsetPagination(limit=20, min_limit=1, max_limit=100, total=True)`.
   Use `None` to disable pagination. Old settings raise an error at class definition.
@@ -17,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   generation into the strategy. Set `total=False` to skip counting, including MongoDB aggregates.
 
 ### Added
+
+- Explicit Pydantic v2 models and dataclasses via optional `pydantic` and
+  `mashumaro` extras. Automatic schema generation remains Marshmallow-only.
 
 - `MultiFilter` for filters that parse a nested object and combine child filters; `filters` accepts the same entries as `Meta.filters`.
 - Python 3.15 support.

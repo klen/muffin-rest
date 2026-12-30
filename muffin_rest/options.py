@@ -8,6 +8,7 @@ import marshmallow as ma
 
 from .filters import Filters
 from .pagination import LimitOffsetPagination
+from .serializers import Serializer, get_serializer
 from .sorting import Sorting
 
 if TYPE_CHECKING:
@@ -44,7 +45,8 @@ class RESTOptions:
     # -----------------------------
 
     # Auto generation for schemas
-    Schema: type[ma.Schema]
+    Schema: type
+    serializer: Serializer
     schema_base: type[ma.Schema] = ma.Schema
     schema_fields: ClassVar[dict] = {}
     schema_meta: ClassVar[dict] = {}
@@ -83,6 +85,8 @@ class RESTOptions:
                 (self.schema_base,),
                 dict(self.schema_fields, Meta=self.setup_schema_meta(cls)),
             )
+
+        self.serializer = get_serializer(self.Schema)
 
     def setup_schema_meta(self, _: type[RESTBase]) -> type[Any]:
         """Generate meta for schemas."""

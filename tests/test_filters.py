@@ -86,7 +86,7 @@ async def test_multi_filter():
             conditions = [self.filters[name].condition(*flt_ops) for name, flt_ops in ops.items()]
             return [item for item in collection if any(cond(item) for cond in conditions)]
 
-    handler = SimpleNamespace(meta=SimpleNamespace(Schema=SimpleNamespace(_declared_fields={})))
+    handler = SimpleNamespace(meta=SimpleNamespace(serializer=SimpleNamespace(fields={})))
     filters = Filters(handler, (OrFilter("q", filters=("a", "b")),))
     multi = filters.mutations["q"]
     assert set(multi.filters) == {"a", "b"}

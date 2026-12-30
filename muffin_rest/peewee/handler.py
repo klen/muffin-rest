@@ -112,6 +112,16 @@ class PWRESTHandler(PeeweeOpenAPIMixin, RESTBase[TVResource, TVCollection]):
         resources = await self.meta.manager.fetchall(self.collection)
         return await self.dump(request, cast("list[TVResource]", resources), many=True)
 
+    def make_resource(self, data: dict, resource: TVResource | None = None) -> TVResource:
+        pk = self.meta.model_pk
+        if not isinstance(pk, CompositeKey) and pk.auto_increment:
+            data.pop(pk.name, None)
+        if resource is None:
+            return self.meta.model(**data)
+        for key, value in data.items():
+            setattr(resource, key, value)
+        return resource
+
     async def save(
         self, request: Request, resource: TVResource, *, update: bool = False
     ) -> TVResource:

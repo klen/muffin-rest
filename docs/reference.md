@@ -104,7 +104,8 @@ CursorPagination(ordering=None, limit=20, max_limit=None)
 Serialization methods:
 
 ```python
-def get_schema(self, request, *, resource=None, **options) -> ma.Schema
+def get_serializer(self, request, *, resource=None, **options) -> Serializer
+def make_resource(self, data, resource=None) -> resource
 async def load_data(self, request) -> dict | list
 async def load(self, request, resource=None, **options) -> Any
 async def dump(self, request, data, *, many=False) -> dict | list
@@ -223,6 +224,9 @@ await limiter.check(key) -> bool
 `expire`.
 
 ## Schemas
+
+`muffin_rest.serializers.get_serializer(Schema)` selects an adapter for
+Marshmallow, Pydantic or a dataclass. See [Schemas](schemas.md).
 
 ```python
 EnumField(enum, *, by_value=True, **kwargs)

@@ -150,17 +150,17 @@ Detail requests and bulk writes bypass both hooks.
 ### Serialization
 
 ```python
-def get_schema(self, request, *, resource=None, **options) -> marshmallow.Schema
+def get_serializer(self, request, *, resource=None, **options) -> Serializer
 async def load_data(self, request) -> dict | list
 async def load(self, request, resource=None, **options) -> resource | list
 async def dump(self, request, data, *, many=False) -> dict | list
 ```
 
-`get_schema` applies `schema_only` and `schema_exclude` from the query string
-and instantiates `Meta.Schema`. `load_data` reads the request body and turns
-invalid JSON into a `400`. `load` validates the body with the schema and uses
-`partial=True` when a resource is present. `dump` serializes with the same
-schema, so field selection affects responses and request bodies equally.
+`get_serializer` applies `schema_only` and `schema_exclude` from the query string
+to the configured adapter. `load_data` turns invalid JSON into a `400`.
+`load` validates the body and passes the current resource on update. For
+Pydantic and Mashumaro, `make_resource` converts each validated dictionary
+to the backend's record type. `dump` applies the same field selection.
 
 ### Persistence
 
