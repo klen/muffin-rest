@@ -99,8 +99,8 @@ def test_base(ResourceEndpoint, api):
 
     assert ResourceEndpoint
     assert ResourceEndpoint.meta.name == "resource"
-    assert ResourceEndpoint.meta.Schema
-    assert ResourceEndpoint.meta.Schema.opts.dump_only == ("id",)
+    assert ResourceEndpoint.meta.schema
+    assert ResourceEndpoint.meta.schema.opts.dump_only == ("id",)
     assert ResourceEndpoint.meta.sorting
     assert ResourceEndpoint.meta.filters
 

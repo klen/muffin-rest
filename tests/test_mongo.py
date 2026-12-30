@@ -92,7 +92,7 @@ def test_starts_ends_escape_regex():
 async def test_base(api, ResourceEndpoint):
     assert ResourceEndpoint
     assert ResourceEndpoint.meta.name == "resources"
-    assert ResourceEndpoint.meta.Schema
+    assert ResourceEndpoint.meta.schema
 
     assert api.router.plain["/resources"]
     assert api.router.dynamic[0].pattern.pattern == "^/resources/(?P<id>[^/]+)$"

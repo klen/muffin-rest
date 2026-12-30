@@ -77,7 +77,7 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
         filters: Sequence[str | tuple[str, dict] | Filter] = ()
 
         # Serialize/Deserialize Schema class
-        Schema: type | None = None
+        schema: type | None = None
 
     @classmethod
     def __route__(

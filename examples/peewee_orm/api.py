@@ -74,7 +74,7 @@ class Pets(PWRESTHandler):
         model = Pet
 
         # Schema for serialization (it can be created automatically)
-        Schema = PetSchema
+        schema = PetSchema
 
         # Pagination
         pagination = LimitOffsetPagination(10)

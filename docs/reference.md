@@ -147,7 +147,7 @@ Every backend reads these from `Meta`:
 | `pagination` | `None` |
 | `filters` | `()` |
 | `sorting` | `()` |
-| `Schema` | generated |
+| `schema` | generated |
 | `schema_base` | backend default |
 | `schema_fields` | `{}` |
 | `schema_meta` | `{}` |
@@ -225,7 +225,7 @@ await limiter.check(key) -> bool
 
 ## Schemas
 
-`muffin_rest.serializers.get_serializer(Schema)` selects an adapter for
+`muffin_rest.serializers.get_serializer(schema)` selects an adapter for
 Marshmallow, Pydantic or a dataclass. See [Schemas](schemas.md).
 
 ```python

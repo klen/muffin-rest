@@ -6,7 +6,7 @@ extend it.
 
 ## Explicit Python models
 
-Use `Meta.Schema` to select an adapter. Only Marshmallow schemas are generated
+Use `Meta.schema` to select an adapter. Only Marshmallow schemas are generated
 automatically. Neither optional library is imported by the default path.
 
 ```bash
@@ -32,7 +32,7 @@ class PetSchema(BaseModel):
 class Pets(PWRESTHandler):
     class Meta:
         model = Pet
-        Schema = PetSchema
+        schema = PetSchema
         filters = ("age",)
 ```
 
@@ -83,7 +83,7 @@ own load hooks and can return ORM instances directly.
 
 ## The generated schema
 
-`Meta.Schema` is created when you do not provide one. The name is
+`Meta.schema` is created when you do not provide one. The name is
 `{Meta.name.title()}Schema`, and the base class comes from the backend:
 
 | Backend | Base | Fields come from |
@@ -94,7 +94,7 @@ own load hooks and can return ORM instances directly.
 | Mongo | `MongoSchema` | `_id` plus `schema_fields` |
 
 A plain `RESTHandler` has no model, so its generated schema has no fields. Add
-them with `schema_fields` or a custom `Schema`.
+them with `schema_fields` or a custom `schema`.
 
 ```python
 class Pets(RESTHandler):
@@ -130,7 +130,7 @@ class PetSchema(ma.Schema):
 class Pets(PWRESTHandler):
     class Meta:
         model = Pet
-        Schema = PetSchema
+        schema = PetSchema
 ```
 
 The schema is used for both `dump` and `load`. It also becomes the OpenAPI
@@ -143,7 +143,7 @@ class Pets(RESTHandler):
     class Meta:
         name = "pet"
 
-        class Schema(ma.Schema):
+        class schema(ma.Schema):
             name = ma.fields.String(required=True)
 ```
 

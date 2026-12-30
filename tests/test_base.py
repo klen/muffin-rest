@@ -118,10 +118,10 @@ async def test_handler(api, client):
     assert isinstance(Simple.meta.sorting, Sorting)
     assert Simple.methods == {"GET", "PUT"}
     assert api.router.routes()[2].methods == Simple.methods
-    assert Simple.meta.Schema
-    assert issubclass(Simple.meta.Schema, FakeSchema)
-    assert Simple.meta.Schema.opts
-    assert Simple.meta.Schema.opts.unknown == "exclude"
+    assert Simple.meta.schema
+    assert issubclass(Simple.meta.schema, FakeSchema)
+    assert Simple.meta.schema.opts
+    assert Simple.meta.schema.opts.unknown == "exclude"
 
     res = await client.get("/api/simple")
     assert res.status_code == 200
@@ -161,7 +161,7 @@ def source_endpoint(api, source):  # noqa: C901
             name = "source"
             filters = ("val",)
             pagination = LimitOffsetPagination(10)
-            Schema = FakeSchema
+            schema = FakeSchema
 
         async def prepare_collection(self, _):
             return source
@@ -287,7 +287,7 @@ async def test_pagination_clamps(api, apiclient):
         class Meta:
             name = "source"
             pagination = LimitOffsetPagination(10)
-            Schema = FakeSchema
+            schema = FakeSchema
 
         async def prepare_collection(self, request):
             return source
@@ -327,7 +327,7 @@ async def test_pagination_min_limit_zero(api, apiclient):
         class Meta:
             name = "allsource"
             pagination = LimitOffsetPagination(10, min_limit=0)
-            Schema = FakeSchema
+            schema = FakeSchema
 
         async def prepare_collection(self, request):
             return source
@@ -379,7 +379,7 @@ async def test_handlers_with_schema(api, client):
         class Meta:
             name = "pet"
 
-            class Schema(ma.Schema):
+            class schema(ma.Schema):
                 name = ma.fields.String(required=True)
 
         async def prepare_collection(self, request):
@@ -414,7 +414,7 @@ async def test_schema_only_exclude(api, client):
         class Meta:
             name = "pet"
 
-            class Schema(ma.Schema):
+            class schema(ma.Schema):
                 name = ma.fields.String()
                 age = ma.fields.Integer()
 
@@ -582,7 +582,7 @@ async def test_page_size_shorthand(api, apiclient):
         class Meta:
             name = "short"
             pagination = 2
-            Schema = FakeSchema
+            schema = FakeSchema
 
         async def prepare_collection(self, request):
             return [1, 2, 3]

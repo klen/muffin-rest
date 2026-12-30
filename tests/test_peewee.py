@@ -106,14 +106,14 @@ async def test_base(api, endpoint_cls):
     assert endpoint_cls.meta.manager
 
     # Schema
-    assert endpoint_cls.meta.Schema
-    assert endpoint_cls.meta.Schema._declared_fields
-    ff = endpoint_cls.meta.Schema._declared_fields["active"]
+    assert endpoint_cls.meta.schema
+    assert endpoint_cls.meta.schema._declared_fields
+    ff = endpoint_cls.meta.schema._declared_fields["active"]
     assert ff.load_default is False
 
     from muffin_rest.peewee.schemas import EnumField
 
-    ef = endpoint_cls.meta.Schema._declared_fields["status"]
+    ef = endpoint_cls.meta.schema._declared_fields["status"]
     assert isinstance(ef, EnumField)
 
     # Sorting

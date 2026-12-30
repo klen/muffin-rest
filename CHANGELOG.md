@@ -10,7 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking changes
 
 - Replace handler overrides of `get_schema` with `get_serializer`. This hook returns
-  a bound serializer adapter. Existing `Meta.Schema` declarations continue to work.
+  a bound serializer adapter.
+- Rename `Meta.Schema` to `Meta.schema` and `handler.meta.Schema` to `handler.meta.schema`.
+  The old option raises a configuration error at class definition.
 
 - Replace `Meta.limit`, `limit_min`, `limit_max` and `limit_total` with
   `Meta.pagination = LimitOffsetPagination(limit=20, min_limit=1, max_limit=100, total=True)`.

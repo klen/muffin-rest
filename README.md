@@ -29,7 +29,7 @@ pip install "muffin-rest[yaml]"        # YAML docstrings for the OpenAPI spec
 
 The Mongo backend needs `muffin-mongo`; it is not an extra of this package.
 
-Set `Meta.Schema` to a Marshmallow schema, Pydantic model or dataclass.
+Set `Meta.schema` to a Marshmallow schema, Pydantic model or dataclass.
 Automatic schema generation uses Marshmallow. See the
 [serializer examples](https://klen.github.io/muffin-rest/schemas/).
 

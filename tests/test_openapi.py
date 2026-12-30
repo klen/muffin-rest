@@ -43,7 +43,7 @@ def _setup(api):
             name = "pet"
             sorting = ("name",)
 
-            class Schema(ma.Schema):
+            class schema(ma.Schema):
                 name = ma.fields.String(required=True)
 
         async def get(self, request: Request, *, resource=None):
@@ -111,7 +111,7 @@ def test_schema_components_are_unique():
         class Meta:
             name = "pet"
 
-            class Schema(ma.Schema):
+            class schema(ma.Schema):
                 name = ma.fields.String()
 
         async def prepare_collection(self, request):
@@ -122,7 +122,7 @@ def test_schema_components_are_unique():
         class Meta:
             name = "cat"
 
-            class Schema(ma.Schema):
+            class schema(ma.Schema):
                 name = ma.fields.String()
 
         async def prepare_collection(self, request):
@@ -154,7 +154,7 @@ def test_nested_schema_is_not_registered_twice():
     class Cats(RESTHandler):
         class Meta:
             name = "cat"
-            Schema = CatSchema
+            schema = CatSchema
 
         async def prepare_collection(self, request):
             return []
@@ -163,7 +163,7 @@ def test_nested_schema_is_not_registered_twice():
     class Pets(RESTHandler):
         class Meta:
             name = "pet"
-            Schema = PetSchema
+            schema = PetSchema
 
         async def prepare_collection(self, request):
             return []
@@ -193,7 +193,7 @@ def test_responses_and_request_bodies():
             pagination = LimitOffsetPagination(10, max_limit=50)
             sorting = ("name",)
 
-            class Schema(ma.Schema):
+            class schema(ma.Schema):
                 name = ma.fields.String()
 
         async def prepare_collection(self, request):

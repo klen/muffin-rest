@@ -44,7 +44,7 @@ def test_nested_schema(api):
     class Parents(RESTHandler):
         class Meta:
             name = "parents"
-            Schema = Parent
+            schema = Parent
 
     components = render_openapi(api)["components"]["schemas"]
     ref = components["ParentsSchema"]["properties"]["child"]["$ref"]
@@ -60,7 +60,7 @@ async def test_explicit_schema(api, apiclient, model):
     class Entries(RESTHandler):
         class Meta:
             name = "entries"
-            Schema = model
+            schema = model
             filters = ("count",)
 
         async def prepare_collection(self, request):
@@ -130,3 +130,12 @@ def test_nested_pydantic_roundtrip():
     assert adapter.dump(loaded) == payload
     with pytest.raises(ma.ValidationError, match="unknown"):
         adapter.load({**payload, "unknown": True})
+
+
+def test_removed_schema_option():
+    with pytest.raises(ValueError, match=r"Use Meta\.schema"):
+
+        class Legacy(RESTHandler):
+            class Meta:
+                name = "legacy"
+                Schema = Native

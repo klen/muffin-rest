@@ -263,9 +263,9 @@ def register_schema(spec: APISpec, meta: RESTOptions) -> str:
     """Keep Marshmallow's component registry for generated and nested schemas."""
     name = f"{meta.name.title()}Schema"
     if isinstance(meta.serializer, MarshmallowSerializer):
-        name = registered_schema_name(spec, meta.Schema) or name
+        name = registered_schema_name(spec, meta.schema) or name
         if name not in spec.components.schemas:
-            spec.components.schema(name, schema=meta.Schema)
+            spec.components.schema(name, schema=meta.schema)
     elif name not in spec.components.schemas:
         register_model_schema(spec, name, meta.serializer.json_schema())
     return name

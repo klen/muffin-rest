@@ -149,15 +149,15 @@ class BackendContract:
         assert [row["name"] for row in await last.json()] == ["b"]
         assert "x-next-cursor" not in last.headers
 
-    @pytest.mark.parametrize("schema", [Entry, EntryModel])
-    async def test_model_serializer(self, request, api, apiclient, schema):
+    @pytest.mark.parametrize("schema_cls", [Entry, EntryModel])
+    async def test_model_serializer(self, request, api, apiclient, schema_cls):
         endpoint = request.getfixturevalue(self.endpoint_fixture)
 
         @api.route
         class TypedEndpoint(endpoint):
             class Meta:
                 name = "typed"
-                Schema = schema
+                schema = schema_cls
                 filters = ("count",)
                 pagination = CursorPagination(ordering="count", limit=1)
 
