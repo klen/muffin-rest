@@ -1,7 +1,7 @@
 import marshmallow as ma
 import pytest
 
-from muffin_rest import LimitOffsetPagination
+from muffin_rest import LimitOffsetPage, LimitOffsetPagination, Page
 from muffin_rest.errors import APIError
 from muffin_rest.handler import RESTHandler
 from muffin_rest.limits import MemoryRateLimiter
@@ -545,11 +545,19 @@ async def test_optional_count(apiclient, source_endpoint, monkeypatch):
 
 
 async def test_custom_pagination(apiclient, source_endpoint):
+    class LastPage(Page):
+        def process_result(self, data):
+            return data[-self.limit :]
+
+        def process_headers(self, headers):
+            super().process_headers(headers)
+            headers["x-custom"] = "last"
+
     class LastItem:
         openapi = []
 
         async def apply(self, handler, request, collection):
-            return collection[-1:], {"x-custom": "last"}
+            return collection, LastPage(1)
 
     source_endpoint.meta.pagination = LastItem()
     res = await apiclient.get("/api/source", filters={"val": {"<": 3}})
@@ -584,3 +592,18 @@ async def test_page_size_shorthand(api, apiclient):
     assert await res.json() == [1, 2]
     assert "x-total" not in res.headers
     assert res.headers["x-limit"] == "2"
+
+
+async def test_page_is_request_local(apiclient, source_endpoint, monkeypatch):
+    pages = []
+    original = source_endpoint.get
+
+    async def get(handler, request, **kwargs):
+        pages.append(handler.page)
+        return await original(handler, request, **kwargs)
+
+    monkeypatch.setattr(source_endpoint, "get", get)
+    await apiclient.get("/api/source", limit=1, offset=1)
+    await apiclient.get("/api/source", limit=2)
+    await apiclient.get("/api/source/0")
+    assert pages == [LimitOffsetPage(1, 1, 3), LimitOffsetPage(2, 0, 3), None]

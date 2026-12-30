@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import operator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import islice
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -14,11 +14,88 @@ import marshmallow as ma
 from .errors import APIError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, MutableMapping
 
     from muffin import Request
 
     from .handler import RESTBase
+
+
+@dataclass
+class Page:
+    """Pagination state for one collection request."""
+
+    limit: int
+
+    def process_result(self, data: Iterable) -> Iterable:
+        """Prepare fetched records for serialization."""
+        return data
+
+    def process_headers(self, headers: MutableMapping[str, str]) -> None:
+        """Add page metadata to the outgoing response."""
+        headers["x-limit"] = str(self.limit)
+
+
+@dataclass
+class LimitOffsetPage(Page):
+    """The applied offset and optional size of the filtered collection."""
+
+    offset: int
+    total: int | None = None
+
+    def process_headers(self, headers: MutableMapping[str, str]) -> None:
+        super().process_headers(headers)
+        headers["x-offset"] = str(self.offset)
+        if self.total is not None:
+            headers["x-total"] = str(self.total)
+
+
+@dataclass
+class CursorPage(Page):
+    """Track the continuation token until response headers are available."""
+
+    ordering: str | None
+    keys: tuple[str, ...]
+    fields: dict = field(repr=False)
+    next_cursor: str | None = field(default=None, init=False)
+
+    def decode(self, token: str) -> tuple:
+        """Restore typed values using the same schema as the outgoing cursor."""
+        try:
+            raw = base64.b64decode(token + "=" * (-len(token) % 4), altchars=b"-_", validate=True)
+            data = json.loads(raw)
+            if (
+                not isinstance(data, list)
+                or len(data) != len(self.keys) + 1
+                or data[0] != self.ordering
+            ):
+                raise APIError.BAD_REQUEST("Invalid cursor")
+            if any(type(value) not in (str, int, float, bool) for value in data[1:]):
+                raise APIError.BAD_REQUEST("Invalid cursor")
+            return tuple(
+                self.fields[key].deserialize(value)
+                for key, value in zip(self.keys, data[1:], strict=True)
+            )
+        except (ValueError, TypeError, OverflowError, RecursionError, ma.ValidationError) as exc:
+            raise APIError.BAD_REQUEST("Invalid cursor") from exc
+
+    def process_result(self, data: Iterable) -> list:
+        """Trim the lookahead row and encode the last visible row before field selection."""
+        rows = list(islice(data, self.limit + 1))
+        self.next_cursor = None
+        if len(rows) > self.limit:
+            rows.pop()
+            values = [self.fields[key].serialize(key, rows[-1]) for key in self.keys]
+            if any(value is None for value in values):
+                raise ValueError("Cursor fields must be non-null")
+            raw = json.dumps([self.ordering, *values], allow_nan=False).encode()
+            self.next_cursor = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+        return rows
+
+    def process_headers(self, headers: MutableMapping[str, str]) -> None:
+        super().process_headers(headers)
+        if self.next_cursor is not None:
+            headers["x-next-cursor"] = self.next_cursor
 
 
 class Pagination(Protocol):
@@ -29,7 +106,7 @@ class Pagination(Protocol):
 
     async def apply(
         self, handler: RESTBase, request: Request, collection: Any
-    ) -> tuple[Any, dict[str, str]]: ...
+    ) -> tuple[Any, Page | None]: ...
 
 
 def _page_size(request: Request, default: int, minimum: int, maximum: int) -> int:
@@ -79,16 +156,15 @@ class LimitOffsetPagination:
 
     async def apply(
         self, handler: RESTBase, request: Request, collection: Any
-    ) -> tuple[Any, dict[str, str]]:
-        """Return the page and its response headers."""
+    ) -> tuple[Any, LimitOffsetPage | None]:
+        """Constrain the query and capture the applied pagination parameters."""
         limit, offset = self.parse(request)
         if not limit:
-            return collection, {}
+            return collection, None
 
-        headers = {"x-limit": str(limit), "x-offset": str(offset)}
-        if self.total:
-            headers["x-total"] = str(await handler.count(collection))
-        return await handler.slice(collection, limit=limit, offset=offset), headers
+        total = await handler.count(collection) if self.total else None
+        query = await handler.slice(collection, limit=limit, offset=offset)
+        return query, LimitOffsetPage(limit, offset, total)
 
     @property
     def openapi(self) -> list[dict]:
@@ -131,24 +207,9 @@ class CursorPagination:
             },
         ]
 
-    def decode(self, token: str, keys: tuple[str, ...], fields: dict) -> tuple:
-        """Restore typed values using the same schema as the outgoing cursor."""
-        try:
-            raw = base64.b64decode(token + "=" * (-len(token) % 4), altchars=b"-_", validate=True)
-            data = json.loads(raw)
-            if not isinstance(data, list) or len(data) != len(keys) + 1 or data[0] != self.ordering:
-                raise APIError.BAD_REQUEST("Invalid cursor")
-            if any(type(value) not in (str, int, float, bool) for value in data[1:]):
-                raise APIError.BAD_REQUEST("Invalid cursor")
-            return tuple(
-                fields[key].deserialize(value) for key, value in zip(keys, data[1:], strict=True)
-            )
-        except (ValueError, TypeError, OverflowError, RecursionError, ma.ValidationError) as exc:
-            raise APIError.BAD_REQUEST("Invalid cursor") from exc
-
     async def apply(
         self, handler: RESTBase, request: Request, collection: Any
-    ) -> tuple[Any, dict[str, str]]:
+    ) -> tuple[Any, CursorPage]:
         query = request.url.query
         if "sort" in query or "offset" in query:
             raise APIError.BAD_REQUEST("Cursor pagination does not accept sort or offset")
@@ -156,35 +217,20 @@ class CursorPagination:
         keys = self.keys(handler)
         order = self.ordering or handler.cursor_key
         token = query.get("cursor")
-        position = None
-        if token is not None:
-            position = self.decode(token, keys, handler.meta.Schema().dump_fields)
-        page = await handler.cursor_page(
+        fields = handler.meta.Schema().dump_fields
+        if not all(key in fields for key in keys):
+            raise ValueError(f"Cursor fields must be available in the schema: {keys}")
+        page = CursorPage(limit, self.ordering, keys, fields)
+        position = page.decode(token) if token is not None else None
+        query = await handler.cursor_page(
             collection, keys, position, descending=order.startswith("-"), limit=limit + 1
         )
-        return page, {"x-limit": str(limit)}
+        return query, page
 
     def keys(self, handler: RESTBase) -> tuple[str, ...]:
         pk = handler.cursor_key
         name = (self.ordering or pk).removeprefix("-")
         return (pk,) if name == pk else (name, pk)
-
-    def process(self, handler: RESTBase, data: Iterable, headers: dict[str, str]) -> list:
-        """Trim the lookahead row and encode the last visible row before field selection."""
-        limit = int(headers["x-limit"])
-        rows = list(islice(data, limit + 1))
-        if len(rows) > limit:
-            rows.pop()
-            keys = self.keys(handler)
-            fields = handler.meta.Schema().dump_fields
-            if not all(key in fields for key in keys):
-                raise ValueError(f"Cursor fields must be available in the schema: {keys}")
-            values = [fields[key].serialize(key, rows[-1]) for key in keys]
-            if any(value is None for value in values):
-                raise ValueError("Cursor fields must be non-null")
-            raw = json.dumps([self.ordering, *values], allow_nan=False).encode()
-            headers["x-next-cursor"] = base64.urlsafe_b64encode(raw).decode().rstrip("=")
-        return rows
 
 
 def seek_query(query: Any, columns: list, position: tuple | None, *, descending: bool) -> Any:

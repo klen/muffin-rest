@@ -279,13 +279,15 @@ and filters on every request. Pages do not represent a frozen snapshot.
 
 ### Custom strategies
 
-A custom strategy implements the `Pagination` protocol. Its async
-`apply(handler, request, collection)` returns the page query and a dictionary of
-response headers. An optional synchronous `process(handler, data, headers)`
-hook can update these headers and return the rows to serialize. It runs in
-`dump(..., many=True)` after the handler has fetched the records. Its `openapi` property returns a list of query parameter
-definitions. Keep request state local to `apply` because the handler class
-shares one strategy across requests. Set `fixed_order = True` on the strategy
+A custom strategy implements the `Pagination` protocol. Its `openapi` property
+returns a list of query parameter definitions. Its asynchronous
+`apply(handler, request, collection)` returns `(query, page)`. Create a fresh
+`Page` for each request or return `None` as the page to bypass pagination.
+
+Subclass `Page` to customize `process_result(data)` and
+`process_headers(headers)`. The first returns the rows to serialize and
+can save metadata for the second to write to the response. The strategy
+itself is shared across requests. Set `fixed_order = True` on the strategy
 to bypass the handler's sorting step and omit `sort` from OpenAPI.
 
 ## Field selection

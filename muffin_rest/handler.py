@@ -20,6 +20,7 @@ from muffin_rest.types import TSchemaRes
 
 from .errors import HandlerNotBindedError
 from .options import RESTOptions
+from .pagination import Page
 from .types import TVCollection, TVResource
 
 
@@ -62,7 +63,7 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
     meta_class: type[RESTOptions] = RESTOptions
     _api: API | None = None
 
-    _pagination_headers: dict[str, str] | None = None
+    page: Page | None = None
     filters: dict[str, Any] | None = None
     sorting: dict[str, Any] | None = None
 
@@ -123,15 +124,13 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
 
         # Paginate the collection
         if meta.pagination is not None:
-            self.collection, self._pagination_headers = await meta.pagination.apply(
-                self, request, self.collection
-            )
+            self.collection, self.page = await meta.pagination.apply(self, request, self.collection)
 
         response = await method(request)
 
-        if self._pagination_headers:
+        if self.page is not None:
             response = parse_response(response)
-            response.headers.update(self._pagination_headers)
+            self.page.process_headers(response.headers)
 
         return response
 
@@ -280,10 +279,8 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
         many: bool = False,
     ) -> TSchemaRes | list[TSchemaRes]:
         """Process a paginated collection before serializing its requested fields."""
-        if many and self._pagination_headers is not None:
-            process = getattr(self.meta.pagination, "process", None)
-            if process is not None:
-                data = process(self, data, self._pagination_headers)
+        if many and self.page is not None:
+            data = self.page.process_result(data)
 
         schema = self.get_schema(request)
         return cast("TSchemaRes | list[TSchemaRes]", schema.dump(data, many=many))

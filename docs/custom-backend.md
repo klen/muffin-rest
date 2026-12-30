@@ -207,7 +207,7 @@ row. A position of `None` starts the traversal. Otherwise select tuples
 strictly after the supplied values in the requested direction.
 
 Execute the query in `get` and pass the full result to
-`await self.dump(request, rows, many=True)`. The pagination strategy processes
+`await self.dump(request, rows, many=True)`. The request-local `CursorPage` processes
 the rows before serialization. Overriding `dump` without calling `super()`
 bypasses this step and can expose the extra row.
 
