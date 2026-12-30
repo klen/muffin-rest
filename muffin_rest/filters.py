@@ -111,6 +111,9 @@ class Filter(Mutate):
                 if operator is None:
                     continue
 
+                if (op in self.list_ops or op in self.logic_ops) and not isinstance(val, list):
+                    raise ma.ValidationError("Expected an array")
+
                 if op in self.list_ops:
                     yield operator, [deserialize(v) for v in val]
 
@@ -180,23 +183,23 @@ class Filters(Mutator[Filter]):
     ) -> tuple[Any, dict[str, Any]]:
         """Filter the given collection."""
         raw_data = request.url.query.get(FILTERS_PARAM)
+        if raw_data is None:
+            return collection, {}
+
+        try:
+            data = json_loads(raw_data)
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            if self.handler._api is not None:
+                self.handler._api.logger.warning("Invalid where parameter")
+            return collection, {}
+
         filters = {}
-        if raw_data is not None:
-            try:
-                data = json_loads(raw_data)
-                assert isinstance(data, dict)
-
-                mutations = self.mutations
-                for name in mutations:
-                    if name in data:
-                        f = mutations[name]
-                        ops, collection = await f.apply(collection, data=data, **ctx)
-                        filters[name] = ops
-
-            except (ValueError, TypeError, AssertionError):
-                api = self.handler._api
-                assert api is not None
-                api.logger.warning("Invalid filters data: %s", request.url)
+        for name, flt in self.mutations.items():
+            if name in data:
+                ops, collection = await flt.apply(collection, data=data, **ctx)
+                filters[name] = ops
 
         return collection, filters
 

@@ -95,7 +95,7 @@ class PWRESTHandler(PeeweeOpenAPIMixin, RESTBase[TVResource, TVCollection]):
 
     async def get(self, request: Request, *, resource: TVResource | None = None) -> Any:
         """Get resource or collection of resources."""
-        if resource:
+        if resource is not None:
             return await self.dump(request, resource)
 
         resources = await self.meta.manager.fetchall(self.collection)
@@ -117,7 +117,7 @@ class PWRESTHandler(PeeweeOpenAPIMixin, RESTBase[TVResource, TVCollection]):
     async def remove(self, request: Request, resource: TVResource | None = None) -> Any:
         """Remove the given resource."""
         meta = self.meta
-        if resource:
+        if resource is not None:
             resources = [resource]
 
         else:
@@ -138,7 +138,7 @@ class PWRESTHandler(PeeweeOpenAPIMixin, RESTBase[TVResource, TVCollection]):
             for res in resources:
                 await meta.manager.delete_instance(res, recursive=meta.delete_recursive)
 
-        return resource.get_id() if resource else [r.get_id() for r in resources]
+        return resource.get_id() if resource is not None else [r.get_id() for r in resources]
 
     async def delete(self, request: Request, resource: TVResource | None = None) -> Any:
         return await self.remove(request, resource)

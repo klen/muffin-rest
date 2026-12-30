@@ -222,7 +222,7 @@ class Users(PWRESTHandler):
 GET /api/user?limit=50&offset=100
 ```
 
-`limit` is clamped to `[limit_min, limit_max]` and `offset` to `>= 0`. Invalid
+Negative limits return `400`. A non-negative `limit` is clamped to `[limit_min, limit_max]` and `offset` to `>= 0`. Invalid
 numbers return `400`. A `limit` of `0` is clamped up to `limit_min`, so it
 returns one row by default. Set `limit_min = 0` to let `limit=0` return all
 rows.

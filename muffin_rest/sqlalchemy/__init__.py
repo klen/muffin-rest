@@ -136,7 +136,7 @@ class SARESTHandler(RESTHandler[TVResource, TVCollection]):
 
     async def get(self, request: Request, *, resource: TVResource | None = None) -> Any:
         """Get resource or collection of resources."""
-        if resource:
+        if resource is not None:
             return await self.dump(request, resource)
 
         rows = await self.meta.database.fetch_all(self.collection)
@@ -173,7 +173,7 @@ class SARESTHandler(RESTHandler[TVResource, TVCollection]):
     async def remove(self, request: Request, resource: TVResource | None = None) -> Any:
         """Remove the given resource."""
         table_pk = self.meta.table_pk
-        keys = [resource[table_pk.name]] if resource else await request.data()
+        keys = [resource[table_pk.name]] if resource is not None else await request.data()
         if not keys:
             raise APIError.NOT_FOUND()
 
