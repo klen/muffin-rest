@@ -68,12 +68,6 @@ class DictRESTHandler(RESTHandler):
 
         raise APIError.NOT_FOUND("Resource not found")
 
-    async def load(self, request, resource=None, **options):
-        data = await super().load(request, resource=resource, **options)
-        if resource is not None:
-            return {**resource, **data}
-        return data
-
     async def count(self, collection):
         return len(collection)
 
@@ -224,20 +218,10 @@ async def save(self, request, resource, *, update=False):
     return resource
 ```
 
-For updates, the loaded data usually does not contain every field. The base
-`load` does not merge it with the existing record, so override `load`:
-
-```python
-async def load(self, request, resource=None, **options):
-    data = await super().load(request, resource=resource, **options)
-    if resource is not None:
-        return {**resource, **data}
-    return data
-```
-
-The SQLAlchemy and Mongo backends do this inside their schemas instead; see
-[Schemas](schemas.md). Either place works, as long as `save(update=True)`
-receives the full record.
+After validation, `load` calls `make_resource(data, resource=None)` for each
+record. The default merges dictionary updates into a copy of the loaded
+record. For a custom resource type, override this hook to build a new object
+or update the supplied one. The result is passed to `save`.
 
 `save_many` loops over `save` by default. Override it for a real bulk insert or
 to wrap the batch in a transaction.
@@ -343,16 +327,6 @@ class ClientOptions(RESTOptions):
         })
 ```
 
-Override `get_schema` when the schema needs the loaded record for updates:
-
-```python
-def get_schema(self, request, *, resource=None, **options):
-    return super().get_schema(request, resource=resource, instance=resource, **options)
-```
-
-The Peewee, SQLAlchemy, and Mongo handlers do this. If your `load` merges the
-record itself, you do not need it.
-
 If you subclass `RESTBase` instead of `RESTHandler`, add the OpenAPI mixin
 explicitly:
 
@@ -419,7 +393,7 @@ Cover at least these cases:
 | `count` | with totals | count all matching records |
 | `save` | yes | return the record to serialize |
 | `remove` | yes | detail record or batch ids |
-| `load` | when updates merge | merge existing record with validated data |
+| `make_resource` | custom record types | build or update a resource from validated data |
 | `get` | when collection is lazy | execute the query before dumping |
 | `filters_cls` | when query language differs | otherwise generic filters work |
 | `sorting_cls` | when query language differs | generic sort needs `getattr` |

@@ -2,7 +2,7 @@
 
 import abc
 import inspect
-from typing import Any, ClassVar, Generic, Iterable, Literal, Mapping, Sequence, cast, overload
+from typing import Any, ClassVar, Generic, Iterable, Literal, Sequence, cast, overload
 
 import marshmallow as ma
 from asgi_tools.response import ResponseJSON, parse_response
@@ -14,7 +14,7 @@ from muffin_rest import openapi
 from muffin_rest.api import API
 from muffin_rest.errors import APIError
 from muffin_rest.filters import Filter
-from muffin_rest.marshmallow import load_data
+from muffin_rest.serializers import Serializer
 from muffin_rest.sorting import Sort
 from muffin_rest.types import TSchemaRes
 
@@ -77,7 +77,7 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
         filters: Sequence[str | tuple[str, dict] | Filter] = ()
 
         # Serialize/Deserialize Schema class
-        Schema: type[ma.Schema] | None = None
+        schema: type | None = None
 
     @classmethod
     def __route__(
@@ -223,10 +223,10 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
 
     # Parse data
     # -----------
-    def get_schema(
+    def get_serializer(
         self, request: Request, *, resource: TVResource | None = None, **schema_options: Any
-    ) -> ma.Schema:
-        """Initialize marshmallow schema for serialization/deserialization."""
+    ) -> Serializer:
+        """Bind request-specific field selection to the handler serializer."""
         query = request.url.query
         for option in ("only", "exclude"):
             value = query.get(f"schema_{option}")
@@ -235,7 +235,7 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
                     option,
                     [item.strip() for item in value.split(",") if item.strip()],
                 )
-        return self.meta.Schema(**schema_options)
+        return self.meta.serializer.bind(**schema_options)
 
     async def load_data(self, request: Request) -> Any:
         """Load data from request and create/update a resource."""
@@ -250,16 +250,24 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
         self, request: Request, resource: TVResource | None = None, **schema_options: Any
     ) -> TVResource | list[TVResource] | None:
         """Load data from request and create/update a resource."""
-        schema = self.get_schema(request, resource=resource, **schema_options)
-        data = cast("Mapping | list", await self.load_data(request))
-        params: dict[str, Any] = {}
-        if resource is not None:
-            params["partial"] = True
-            params["instance"] = resource
-        return cast(
-            "TVResource | list[TVResource]",
-            await load_data(data, schema, **params),
-        )
+        serializer = self.get_serializer(request, resource=resource, **schema_options)
+        data = await self.load_data(request)
+        many = isinstance(data, list)
+        try:
+            values = serializer.load(data, many=many, instance=resource)
+        except ma.ValidationError as exc:
+            raise APIError.BAD_REQUEST("Bad request data", errors=exc.messages) from exc
+        if many:
+            return [self.make_resource(item) for item in values]
+        return self.make_resource(values, resource)
+
+    def make_resource(
+        self, data: dict | TVResource, resource: TVResource | None = None
+    ) -> TVResource:
+        """Adapt validated Python values to a backend resource."""
+        if isinstance(resource, dict) and isinstance(data, dict):
+            return cast("TVResource", {**resource, **data})
+        return cast("TVResource", data)
 
     @overload
     async def dump(  # type: ignore[misc]
@@ -282,8 +290,8 @@ class RESTBase(Handler, Generic[TVResource, TVCollection], metaclass=RESTHandler
         if many and self.page is not None:
             data = self.page.process_result(data)
 
-        schema = self.get_schema(request)
-        return cast("TSchemaRes | list[TSchemaRes]", schema.dump(data, many=many))
+        serializer = self.get_serializer(request)
+        return cast("TSchemaRes | list[TSchemaRes]", serializer.dump(data, many=many))
 
     async def get(self, request: Request, *, resource: TVResource | None = None) -> Any:
         """Get a resource or a collection of resources.

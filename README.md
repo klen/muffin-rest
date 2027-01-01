@@ -22,10 +22,16 @@ Python >= 3.11 and a Muffin application.
 pip install muffin-rest                # core
 pip install "muffin-rest[peewee]"      # Peewee ORM
 pip install "muffin-rest[sqlalchemy]"  # SQLAlchemy Core
+pip install "muffin-rest[pydantic]"    # explicit Pydantic v2 models
+pip install "muffin-rest[mashumaro]"   # explicit dataclasses
 pip install "muffin-rest[yaml]"        # YAML docstrings for the OpenAPI spec
 ```
 
 The Mongo backend needs `muffin-mongo`; it is not an extra of this package.
+
+Set `Meta.schema` to a Marshmallow schema, Pydantic model or dataclass.
+Automatic schema generation uses Marshmallow. See the
+[serializer examples](https://klen.github.io/muffin-rest/schemas/).
 
 ## Quickstart
 

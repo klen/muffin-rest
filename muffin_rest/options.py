@@ -8,6 +8,7 @@ import marshmallow as ma
 
 from .filters import Filters
 from .pagination import LimitOffsetPagination
+from .serializers import Serializer, get_serializer
 from .sorting import Sorting
 
 if TYPE_CHECKING:
@@ -44,7 +45,8 @@ class RESTOptions:
     # -----------------------------
 
     # Auto generation for schemas
-    Schema: type[ma.Schema]
+    schema: type | None = None
+    serializer: Serializer
     schema_base: type[ma.Schema] = ma.Schema
     schema_fields: ClassVar[dict] = {}
     schema_meta: ClassVar[dict] = {}
@@ -60,6 +62,8 @@ class RESTOptions:
         for base in reversed(cls.mro()):
             if hasattr(base, "Meta"):
                 for k, v in base.Meta.__dict__.items():
+                    if k == "Schema":
+                        raise ValueError("Meta.Schema was removed. Use Meta.schema instead.")
                     if k in {"limit", "limit_min", "limit_max", "limit_total"}:
                         raise ValueError(f"Meta.{k} was removed. Use Meta.pagination instead.")
                     if not k.startswith("_"):
@@ -76,13 +80,15 @@ class RESTOptions:
     def setup(self, cls: type[RESTBase]) -> None:
         """Setup the options."""
         self.name = self.name or cls.__name__.lower()
-        if not self.Schema:
+        if self.schema is None:
             name = self.name or "Unknown"
-            self.Schema = type(
+            self.schema = type(
                 name.title() + "Schema",
                 (self.schema_base,),
                 dict(self.schema_fields, Meta=self.setup_schema_meta(cls)),
             )
+
+        self.serializer = get_serializer(self.schema)
 
     def setup_schema_meta(self, _: type[RESTBase]) -> type[Any]:
         """Generate meta for schemas."""

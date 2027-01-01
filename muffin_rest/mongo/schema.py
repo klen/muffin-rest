@@ -35,23 +35,4 @@ class ObjectId(ma.fields.Field):
 class MongoSchema(ma.Schema):
     """Serialize/deserialize results from mongo."""
 
-    _id = ObjectId()
-
-    def __init__(self, instance: Any = None, **kwargs: Any) -> None:
-        """Initialize the schema."""
-        self.instance = instance
-        super(MongoSchema, self).__init__(**kwargs)
-
-    @ma.post_load
-    def make_instance(self, data: Any, **__: Any) -> Any:
-        """Build object from data."""
-        if self.instance is not None:
-            self.instance.update(data)
-            return self.instance
-
-        return data
-
-    def load(self, data: Any, instance: Any = None, *args: Any, **kwargs: Any) -> Any:
-        """Load data."""
-        self.instance = instance or self.instance
-        return super(MongoSchema, self).load(data, *args, **kwargs)
+    _id = ObjectId(dump_only=True)

@@ -16,6 +16,8 @@ from asgi_tools.response import CAST_RESPONSE
 from http_router.routes import DynamicRoute, Route
 from muffin import Response
 
+from .serializers.marshmallow import MarshmallowSerializer
+
 if TYPE_CHECKING:
     from muffin import Request
 
@@ -229,6 +231,46 @@ def return_type_to_response(fn: Callable) -> dict:
     return responses
 
 
+def register_model_schema(spec: APISpec, name: str, schema: dict) -> None:
+    """Promote local JSON Schema definitions to namespaced OpenAPI components."""
+    definitions = schema.pop("$defs", {})
+
+    def convert(node: Any) -> Any:
+        if isinstance(node, list):
+            return [convert(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+        result = {key: convert(value) for key, value in node.items()}
+        ref = result.get("$ref")
+        if isinstance(ref, str) and ref.startswith("#/$defs/"):
+            result["$ref"] = f"#/components/schemas/{name}_{ref[8:]}"
+        if str(spec.openapi_version).startswith("3.0"):
+            choices = result.get("anyOf", [])
+            if isinstance(choices, list) and {"type": "null"} in choices:
+                choices.remove({"type": "null"})
+                result["nullable"] = True
+                if len(choices) == 1:
+                    result.pop("anyOf")
+                    result.update(choices[0])
+        return result
+
+    for key, value in definitions.items():
+        spec.components.schema(f"{name}_{key}", component=convert(value))
+    spec.components.schema(name, component=convert(schema))
+
+
+def register_schema(spec: APISpec, meta: RESTOptions) -> str:
+    """Keep Marshmallow's component registry for generated and nested schemas."""
+    name = f"{meta.name.title()}Schema"
+    if isinstance(meta.serializer, MarshmallowSerializer):
+        name = registered_schema_name(spec, meta.schema) or name
+        if name not in spec.components.schemas:
+            spec.components.schema(name, schema=meta.schema)
+    elif name not in spec.components.schemas:
+        register_model_schema(spec, name, meta.serializer.json_schema())
+    return name
+
+
 class OpenAPIMixin:
     """Render an endpoint to openapi specs."""
 
@@ -243,12 +285,10 @@ class OpenAPIMixin:
 
         operations: dict = {}
         summary, _, schema = parse_docs(cls)
-        schema_name = registered_schema_name(spec, meta.Schema) or f"{meta.name.title()}Schema"
+        schema_name = register_schema(spec, meta)
         if cls not in tags:
             tags[cls] = meta.name
             spec.tag({"name": meta.name, "description": summary})
-            if schema_name not in spec.components.schemas:
-                spec.components.schema(schema_name, schema=meta.Schema)
 
         schema_ref = {"$ref": f"#/components/schemas/{schema_name}"}
         for method in route_to_methods(route):

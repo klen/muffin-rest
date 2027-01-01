@@ -58,15 +58,6 @@ class SQLAlchemyAutoSchema(BaseSQLAlchemyAutoSchema):
 
         return data
 
-    @ma.post_load
-    def make_instance(self, data: Any, **kwargs: Any) -> Any:
-        """Update a table instance."""
-        if self.instance is not None:
-            instance = dict(self.instance)
-            instance.update(data)
-            return instance
-        return super().make_instance(data, **kwargs)
-
 
 class SARESTOptions(RESTOptions):
     """Support SQLAlchemy Core."""
@@ -93,7 +84,7 @@ class SARESTOptions(RESTOptions):
 
         super().setup(cls)
         if isinstance(self.pagination, CursorPagination):
-            self.pagination.validate(self.table_pk.key, self.Schema, self.table.c.keys())
+            self.pagination.validate(self.table_pk.key, self.serializer, self.table.c.keys())
 
     def setup_schema_meta(self, _: type[RESTBase]) -> type[Any]:
         """Prepare a schema."""
@@ -165,6 +156,10 @@ class SARESTHandler(RESTHandler[TVResource, TVCollection]):
         if resource is None:
             raise APIError.NOT_FOUND("Resource not found")
         return cast("TVResource", dict(resource))
+
+    def make_resource(self, data: dict, resource: TVResource | None = None) -> TVResource:
+        data.pop(self.meta.table_pk.name, None)
+        return super().make_resource(data, resource)
 
     async def save(
         self, request: Request, resource: TVResource, *, update: bool = False

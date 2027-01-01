@@ -10,10 +10,11 @@ from bson.errors import InvalidId
 from muffin_rest.errors import APIError
 from muffin_rest.handler import RESTHandler, RESTOptions
 from muffin_rest.mongo.filters import MongoFilters
-from muffin_rest.mongo.schema import MongoSchema
+from muffin_rest.mongo.schema import MongoSchema, ObjectId
 from muffin_rest.mongo.sorting import MongoSorting
 from muffin_rest.mongo.utils import MongoChain
 from muffin_rest.pagination import CursorPagination
+from muffin_rest.serializers.base import ModelSerializer
 
 from .types import TVCollection, TVResource
 
@@ -37,8 +38,6 @@ class MongoRESTOptions(RESTOptions):
 
     base_property: str = "collection"
 
-    Schema: type[MongoSchema]  # type: ignore[override]
-
     def setup(self, cls: type[RESTBase]) -> None:
         """Prepare meta options."""
         if self.collection is None:
@@ -46,8 +45,13 @@ class MongoRESTOptions(RESTOptions):
         self.name = getattr(self, "name", self.collection.name.lower())
         self.name = self.name or self.collection.name.lower()
         super().setup(cls)
+        if isinstance(self.serializer, ModelSerializer):
+            key = self.collection_id
+            self.serializer.dump_fields[key] = ObjectId()
+            if "id" in self.serializer.fields:
+                self.serializer.readers["id"] = lambda row: str(row[key]) if key in row else None
         if isinstance(self.pagination, CursorPagination):
-            self.pagination.validate(self.collection_id, self.Schema)
+            self.pagination.validate(self.collection_id, self.serializer)
 
 
 class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):
@@ -133,6 +137,12 @@ class MongoRESTHandler(RESTHandler[TVResource, TVCollection]):
         if resource is None:
             raise APIError.NOT_FOUND()
         return resource
+
+    def make_resource(self, data: dict, resource: TVResource | None = None) -> TVResource:
+        if isinstance(self.meta.serializer, ModelSerializer):
+            data.pop("id", None)
+        data.pop(self.meta.collection_id, None)
+        return super().make_resource(data, resource)
 
     async def save(
         self, request: Request, resource: TVResource, *, update: bool = False

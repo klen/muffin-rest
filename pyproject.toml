@@ -30,6 +30,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+pydantic = ["pydantic>=2.11,<3"]
+mashumaro = ["mashumaro>=3.22,<4"]
 yaml = ["pyyaml"]
 peewee = ["muffin-peewee-aio", "marshmallow-peewee"]
 sqlalchemy = ["muffin-databases", "marshmallow-sqlalchemy", "sqlalchemy"]
@@ -42,6 +44,8 @@ Repository = "https://github.com/klen/muffin-rest"
 [dependency-groups]
 docs = ["mkdocs-material>=9,<10"]
 dev = [
+  "pydantic>=2.11,<3",
+  "mashumaro>=3.22,<4",
   "aiosqlite",
   "marshmallow-peewee",
   "marshmallow-sqlalchemy",

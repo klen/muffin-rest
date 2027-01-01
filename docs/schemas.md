@@ -4,9 +4,87 @@ Schemas do two jobs: validate incoming data and serialize outgoing resources.
 Each backend generates one from the model or table, and you can replace it or
 extend it.
 
+## Explicit Python models
+
+Use `Meta.schema` to select an adapter. Only Marshmallow schemas are generated
+automatically. Neither optional library is imported by the default path.
+
+```bash
+pip install "muffin-rest[pydantic]"
+# or
+pip install "muffin-rest[mashumaro]"
+```
+
+With Pydantic v2, declare a model with the fields your handler exposes:
+
+```python
+from pydantic import BaseModel, Field
+from muffin_rest.peewee import PWRESTHandler
+
+
+class PetSchema(BaseModel):
+    name: str
+    age: int = Field(ge=0)
+    id: int | None = None
+
+
+@api.route
+class Pets(PWRESTHandler):
+    class Meta:
+        model = Pet
+        schema = PetSchema
+        filters = ("age",)
+```
+
+For Mashumaro, replace the schema declaration with an ordinary dataclass.
+No mixin is needed.
+
+```python
+from dataclasses import dataclass
+
+
+@dataclass
+class PetSchema:
+    name: str
+    age: int
+    id: int | None = None
+```
+
+Use field names that match the stored attributes. Give database-generated
+fields a default so that the model accepts creates without them. On MongoDB,
+declare `id: str | None = None` for the public string form of `_id`.
+The cursor still uses the native ObjectId. For updates, the adapter validates
+submitted values together with the existing record and writes only the
+submitted fields. Bulk validation errors use item indices.
+
+The two libraries follow their own coercion and validation rules. Mashumaro
+does not apply Pydantic constraints such as `Field(ge=0)`. For Python models,
+`schema_only` and `schema_exclude` select top-level fields. Required fields
+still have to be available to construct a valid model. Filters and cursor keys
+use individual field codecs. Whole-model validators run on model input.
+
+## Serializer API
+
+```python
+from muffin_rest.serializers import get_serializer
+
+serializer = get_serializer(PetSchema)
+values = serializer.load({"name": "Ada", "age": "3"})
+public = serializer.bind(only=["name"]).dump(values)
+assert public == {"name": "Ada"}
+```
+
+`handler.meta.serializer` holds the adapter for the handler class.
+`handler.get_serializer(request)` binds field selection to the current request.
+Adapters expose `load`, `dump`, `fields`, `dump_fields` and `json_schema()`.
+All adapters pass their loaded values through `make_resource(data, resource=None)`
+once per item. The generated schemas return dictionaries. If a custom
+Marshmallow `post_load` returns a model instance, the hook receives that
+instance instead.
+
 ## The generated schema
 
-`Meta.Schema` is created when you do not provide one. The name is
+`Meta.schema` is created when you do not provide one. The name is
 `{Meta.name.title()}Schema`, and the base class comes from the backend:
 
 | Backend | Base | Fields come from |
@@ -17,7 +95,7 @@ extend it.
 | Mongo | `MongoSchema` | `_id` plus `schema_fields` |
 
 A plain `RESTHandler` has no model, so its generated schema has no fields. Add
-them with `schema_fields` or a custom `Schema`.
+them with `schema_fields` or a custom `schema`.
 
 ```python
 class Pets(RESTHandler):
@@ -53,7 +131,7 @@ class PetSchema(ma.Schema):
 class Pets(PWRESTHandler):
     class Meta:
         model = Pet
-        Schema = PetSchema
+        schema = PetSchema
 ```
 
 The schema is used for both `dump` and `load`. It also becomes the OpenAPI
@@ -66,7 +144,7 @@ class Pets(RESTHandler):
     class Meta:
         name = "pet"
 
-        class Schema(ma.Schema):
+        class schema(ma.Schema):
             name = ma.fields.String(required=True)
 ```
 
@@ -110,7 +188,7 @@ Marshmallow messages:
 
 Invalid JSON returns `400` with the parser message and no `errors` key.
 
-On create, required fields must be present. On update (`PUT`, or `POST` with an
+For Marshmallow, required fields must be present. On update (`PUT`, or `POST` with an
 id), the schema is loaded with `partial=True`, so missing fields keep their
 current values.
 
@@ -122,7 +200,7 @@ use their own defaults.
 The default pipeline is:
 
 ```
-request body -> load_data -> schema.load -> save -> schema.dump -> response
+request body -> load_data -> serializer.load -> save -> serializer.dump -> response
 ```
 
 Override `load_data` when the body is not plain JSON:
@@ -154,26 +232,25 @@ async def dump(self, request, data, *, many=False):
     return result
 ```
 
-`get_schema` is the single place where the schema is instantiated. Override it
-to add constructor options:
+Override `get_serializer` for per-request options. For example, exclude an
+internal field even when the client explicitly requests it:
 
 ```python
-def get_schema(self, request, *, resource=None, **options):
-    options.setdefault("context", {"request": request})
-    return super().get_schema(request, resource=resource, **options)
+def get_serializer(self, request, *, resource=None, **options):
+    options["exclude"] = ("internal_notes",)
+    return super().get_serializer(request, resource=resource, **options)
 ```
 
 ## Field selection
 
-`schema_only` and `schema_exclude` are applied inside `get_schema`:
+`schema_only` and `schema_exclude` are applied inside `get_serializer`:
 
 ```
 GET /api/pet?schema_only=id,name
 GET /api/pet?schema_exclude=password
 ```
 
-Because the same schema instance is used for input and output, the selection
-affects both. This trims responses and limits what a request body can write,
+Selection applies to both input and output. This trims responses and limits what a request body can write,
 but it is not access control: the client chooses the query parameter. Enforce
 permissions in `authorize` or in the write hooks.
 
@@ -201,6 +278,6 @@ automatically.
 ## Backend notes
 
 Peewee schemas can return model instances from `post_load`, which is useful for
-creating related records. SQLAlchemy and Mongo schemas merge the loaded data
+creating related records. SQLAlchemy and Mongo handlers merge the loaded data
 into the existing row or document on update. See [Backends](backends.md) for
 the exact behavior.

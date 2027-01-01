@@ -5,6 +5,7 @@ from warnings import catch_warnings, simplefilter
 import marshmallow as ma
 import peewee as pw
 import pytest
+from marshmallow_peewee import ModelSchema
 from muffin_peewee import JSONLikeField
 from muffin_peewee import Plugin as Peewee
 from muffin_peewee.fields import StrEnumField
@@ -106,14 +107,14 @@ async def test_base(api, endpoint_cls):
     assert endpoint_cls.meta.manager
 
     # Schema
-    assert endpoint_cls.meta.Schema
-    assert endpoint_cls.meta.Schema._declared_fields
-    ff = endpoint_cls.meta.Schema._declared_fields["active"]
+    assert endpoint_cls.meta.schema
+    assert endpoint_cls.meta.schema._declared_fields
+    ff = endpoint_cls.meta.schema._declared_fields["active"]
     assert ff.load_default is False
 
     from muffin_rest.peewee.schemas import EnumField
 
-    ef = endpoint_cls.meta.Schema._declared_fields["status"]
+    ef = endpoint_cls.meta.schema._declared_fields["status"]
     assert isinstance(ef, EnumField)
 
     # Sorting
@@ -572,3 +573,45 @@ def test_composite_pk_field():
 @pytest.mark.usefixtures("endpoint_cls")
 class TestBackendContract(BackendContract):
     endpoint_fixture = "endpoint_cls"
+
+
+async def test_generated_schema_populates_in_handler(endpoint_cls, apiclient, monkeypatch):
+    original = endpoint_cls.make_resource
+    seen = []
+
+    def make_resource(self, data, resource=None):
+        assert isinstance(data, dict)
+        seen.append(resource)
+        result = original(self, data, resource)
+        if resource is not None:
+            assert result is resource
+        return result
+
+    monkeypatch.setattr(endpoint_cls, "make_resource", make_resource)
+    res = await apiclient.post("/api/resource", json={"name": "first", "count": 3})
+    key = (await res.json())["id"]
+    res = await apiclient.put(f"/api/resource/{key}", json={"name": "second"})
+    assert (await res.json())["count"] == 3
+    assert seen[0] is None
+    assert str(seen[1].id) == str(key)
+
+
+async def test_custom_model_schema_update(api, apiclient, resource):
+    class ExplicitSchema(ModelSchema):
+        class Meta:
+            model = Resource
+
+    @api.route
+    class Custom(PWRESTHandler):
+        class Meta:
+            name = "custom"
+            model = Resource
+            schema = ExplicitSchema
+
+        def make_resource(self, data, resource=None):
+            assert data is resource
+            return super().make_resource(data, resource)
+
+    res = await apiclient.put(f"/api/custom/{resource.id}", json={"name": "renamed"})
+    assert res.status_code == 200
+    assert (await res.json())["name"] == "renamed"

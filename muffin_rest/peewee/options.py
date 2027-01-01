@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Generic, cast
 
 import peewee as pw
-from marshmallow_peewee import ModelSchema
 from marshmallow_peewee.types import TVModel
 
 from muffin_rest.options import RESTOptions
@@ -15,6 +14,7 @@ if TYPE_CHECKING:
     from muffin_rest.handler import RESTBase
 
 from .filters import PWFilters
+from .schemas import PWModelSchema
 from .sorting import PWSorting
 
 
@@ -27,10 +27,8 @@ class PWRESTOptions(RESTOptions, Generic[TVModel]):
     # Base sorting class
     sorting_cls = PWSorting
 
-    Schema: type[ModelSchema]  # type: ignore[override]
-
     # Schema auto generation params
-    schema_base = ModelSchema
+    schema_base = PWModelSchema
 
     base_property: str = "model"
 
@@ -57,7 +55,7 @@ class PWRESTOptions(RESTOptions, Generic[TVModel]):
         if isinstance(self.pagination, CursorPagination):
             if isinstance(self.model_pk, pw.CompositeKey) or not self.model_pk:
                 raise ValueError("CursorPagination requires a single primary key")
-            self.pagination.validate(self.model_pk.name, self.Schema, meta.fields)
+            self.pagination.validate(self.model_pk.name, self.serializer, meta.fields)
 
     def setup_schema_meta(self, _: type[RESTBase]) -> type[Any]:
         """Prepare a schema."""

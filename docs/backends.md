@@ -11,7 +11,7 @@ in what `Meta` requires, how schemas are generated, and what a delete returns.
 | `pagination` | `None` | [Pagination strategy](querying.md#pagination) |
 | `filters` | `()` | Allowed `where` fields |
 | `sorting` | `()` | Allowed `sort` fields |
-| `Schema` | generated | Marshmallow schema |
+| `schema` | generated | Marshmallow schema, Pydantic model or dataclass |
 | `schema_base` | backend default | Base class for the generated schema |
 | `schema_fields` | `{}` | Extra fields for the generated schema |
 | `schema_meta` | `{}` | Extra `Meta` options for the generated schema |
@@ -159,7 +159,7 @@ class Meta:
     }
 ```
 
-`MongoSchema` merges validated data into the loaded document on update, which is
+`make_resource` merges validated data into the loaded document on update, which is
 why `PUT` behaves as a partial update.
 
 Detail ids are parsed with `bson.ObjectId`. An invalid id returns `404`. Delete

@@ -167,7 +167,7 @@ responses:
 ## Caching
 
 The spec is built once per route set and cached. The cache key is the list of
-route paths and methods. Changing `Meta.filters`, `Meta.sorting`, `Meta.Schema`,
+route paths and methods. Changing `Meta.filters`, `Meta.sorting`, `Meta.schema`,
 or a docstring after the first spec request does not rebuild the spec until the
 route is registered again or the process restarts.
 
